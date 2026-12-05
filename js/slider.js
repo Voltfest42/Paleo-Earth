@@ -85,16 +85,8 @@ export class Slider {
       } else {
         block.style.width = `calc((100% - (var(--slider-thumb-radius, 8px) - 1px) * 2) * ${frac})`;
       }
-      if (typeof navigator !== 'undefined' && /SamsungBrowser/i.test(navigator.userAgent)) {
-        const [r, g, b] = period.color.split(',').map(n => parseInt(n.trim(), 10));
-        const alpha = 0.38;
-        const mixR = Math.round(r * alpha + 24 * (1 - alpha));
-        const mixG = Math.round(g * alpha + 34 * (1 - alpha));
-        const mixB = Math.round(b * alpha + 52 * (1 - alpha));
-        block.style.backgroundColor = `rgb(${mixR}, ${mixG}, ${mixB})`;
-      } else {
-        block.style.backgroundColor = `rgba(${period.color}, 0.25)`;
-      }
+      block.dataset.periodColor = period.color;
+      block.style.backgroundColor = `rgba(${period.color}, 0.25)`;
       block.textContent = period.id;
       block.title = `${period.name} (${period.start} - ${period.end} Ma)`;
       

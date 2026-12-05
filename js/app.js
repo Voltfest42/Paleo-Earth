@@ -10,9 +10,10 @@
  */
 
 import { DEV_MODE, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
-import { Globe    } from './globe.js';
+import { Globe    } from './globe.js?v=3';
 import { GaugeSet } from './gauges.js';
-import { Slider   } from './slider.js';
+import { Slider   } from './slider.js?v=3';
+import { initSamsungCanvasFix } from './samsungFix.js?v=3';
 import { Chat     } from './chat.js';
 import { speak, stopAll, getPollyVoice, setPollyVoice, playStatic } from './tts.js';
 import { TourGuide } from './tour.js';
@@ -490,6 +491,9 @@ async function main() {
     keyframes,
     document.getElementById('sliderPlayBtn'),
   );
+
+  // Canvas-backed UI surfaces for Samsung Internet Force Dark Mode immunity
+  initSamsungCanvasFix();
 
   // Ensure initial clean state at 0 Ma
   slider.setMa(0);
