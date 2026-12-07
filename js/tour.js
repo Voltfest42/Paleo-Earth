@@ -21,6 +21,13 @@ export class TourGuide {
     this.currentStep = 0;
     this.isActive = false;
     this._initialPanelHeight = undefined;
+    this._userResizedDuringTour = false;
+    this._isDraggingPanel = false;
+    this._trackingRafId = null;
+    this._trackingEndTimer = null;
+    this._mobileDock = null;
+    this._desktopSide = null;
+    this._popoverFlipUntil = 0;
 
     this.steps = [
       {
@@ -55,7 +62,7 @@ export class TourGuide {
         selector: '#resizeHandle',
         title: 'Draggable Splitter Bar',
         content: 'Drag this divider bar to customize your split-screen view. On mobile, watch it slide up now to reveal the full encyclopedia and chat panel below!',
-        placement: 'top',
+        placement: 'left',
         mobilePlacement: 'top',
         targetPadding: 6
       },
@@ -72,6 +79,9 @@ export class TourGuide {
 
     this._boundOnResize = this._onWindowResize.bind(this);
     this._boundOnKeyDown = this._onKeyDown.bind(this);
+    this._boundOnPanelResizeStart = this._onPanelResizeStart.bind(this);
+    this._boundOnPanelResize = this._onPanelResize.bind(this);
+    this._boundOnPanelResizeEnd = this._onPanelResizeEnd.bind(this);
 
     this._createTourElements();
     this._bindWelcomeModal();
@@ -198,15 +208,23 @@ export class TourGuide {
     this.isActive = true;
     this.currentStep = 0;
     this._initialPanelHeight = undefined;
+    this._userResizedDuringTour = false;
+    this._isDraggingPanel = false;
+    this._mobileDock = null;
+    this._desktopSide = null;
+    this._popoverFlipUntil = 0;
 
     // Show tour DOM elements
     this.spotlight.classList.add('active');
     this.popover.classList.add('active');
 
-    // Add listeners (recalculate positions on resize or slider interaction)
+    // Add listeners (recalculate positions on resize, panel drag, or slider interaction)
     window.addEventListener('resize', this._boundOnResize);
     window.addEventListener('input', this._boundOnResize);
     window.addEventListener('keydown', this._boundOnKeyDown);
+    window.addEventListener('panelresizestart', this._boundOnPanelResizeStart);
+    window.addEventListener('panelresize', this._boundOnPanelResize);
+    window.addEventListener('panelresizeend', this._boundOnPanelResizeEnd);
 
     // Build dots
     this._renderDots();
@@ -219,6 +237,8 @@ export class TourGuide {
   stop() {
     if (!this.isActive) return;
     this.isActive = false;
+    this._isDraggingPanel = false;
+    this._stopTrackingLoop();
 
     // Mark as seen
     localStorage.setItem(TOUR_STORAGE_KEY, 'true');
@@ -227,10 +247,10 @@ export class TourGuide {
     this.spotlight.classList.remove('active');
     this.popover.classList.remove('active');
 
-    // Restore mobile panel height if modified
+    // Restore mobile panel height if modified automatically (unless user manually resized it)
     const isMobile = window.innerWidth <= 768;
     const panelLeft = document.getElementById('panelLeft');
-    if (isMobile && panelLeft && this._initialPanelHeight !== undefined) {
+    if (isMobile && panelLeft && this._initialPanelHeight !== undefined && !this._userResizedDuringTour) {
       panelLeft.style.transition = 'height 0.35s ease';
       panelLeft.style.height = this._initialPanelHeight;
       setTimeout(() => {
@@ -240,11 +260,17 @@ export class TourGuide {
           window._globeInstance.onWindowResize();
         }
       }, 360);
+    } else {
+      if (panelLeft) panelLeft.style.transition = '';
+      this._initialPanelHeight = undefined;
     }
 
     window.removeEventListener('resize', this._boundOnResize);
     window.removeEventListener('input', this._boundOnResize);
     window.removeEventListener('keydown', this._boundOnKeyDown);
+    window.removeEventListener('panelresizestart', this._boundOnPanelResizeStart);
+    window.removeEventListener('panelresize', this._boundOnPanelResize);
+    window.removeEventListener('panelresizeend', this._boundOnPanelResizeEnd);
   }
 
   /** Advance to next step or complete */
@@ -325,35 +351,46 @@ export class TourGuide {
     const step = this.steps[this.currentStep];
     const isMobile = window.innerWidth <= 768;
     const panelLeft = document.getElementById('panelLeft');
+    let trackAnimationMs = 0;
+
+    // Reset side/dock memory when switching steps
+    this._mobileDock = null;
+    this._desktopSide = null;
+    if (!this._isDraggingPanel) {
+      this._stopTrackingLoop();
+    }
 
     // Manage mobile layout transitions for steps 3 and 4 (Splitter & Wiki/Chat)
     if (isMobile && panelLeft) {
       if (this.currentStep >= 3) {
-        // Entering Step 4 or 5: expand right panel
+        // Entering Step 4 or 5: expand right panel (unless user already dragged it manually)
         if (this._initialPanelHeight === undefined) {
           this._initialPanelHeight = panelLeft.style.height || '';
         }
-        if (panelLeft.style.height !== '32%') {
+        if (!this._userResizedDuringTour && panelLeft.style.height !== '32%') {
           panelLeft.style.transition = 'height 0.4s cubic-bezier(0.2, 0.9, 0.3, 1)';
           panelLeft.style.height = '32%';
+          trackAnimationMs = 460;
           setTimeout(() => {
+            panelLeft.style.transition = '';
             if (window._globeInstance && window._globeInstance.onWindowResize) {
               window._globeInstance.onWindowResize();
             }
-            this._updatePositions();
+            if (this.isActive) this._updatePositions();
           }, 420);
         }
-      } else if (this._initialPanelHeight !== undefined) {
+      } else if (this._initialPanelHeight !== undefined && !this._userResizedDuringTour) {
         // Back to Steps 0, 1, or 2: restore initial panel height
         panelLeft.style.transition = 'height 0.35s ease';
         panelLeft.style.height = this._initialPanelHeight;
+        trackAnimationMs = 400;
         setTimeout(() => {
           this._initialPanelHeight = undefined;
           panelLeft.style.transition = '';
           if (window._globeInstance && window._globeInstance.onWindowResize) {
             window._globeInstance.onWindowResize();
           }
-          this._updatePositions();
+          if (this.isActive) this._updatePositions();
         }, 360);
       }
     }
@@ -399,25 +436,104 @@ export class TourGuide {
 
     this._updateDots();
     this._updatePositions();
+
+    // Continuously track the animated panel transition on mobile (e.g. Step 4 slide-up)
+    if (trackAnimationMs > 0) {
+      this._startTrackingLoop(trackAnimationMs);
+    }
+  }
+
+  /** Start a 60fps requestAnimationFrame loop to keep spotlight locked to moving targets */
+  _startTrackingLoop(durationMs = 0) {
+    if (this._trackingEndTimer) {
+      clearTimeout(this._trackingEndTimer);
+      this._trackingEndTimer = null;
+    }
+
+    this.spotlight.classList.add('is-tracking');
+
+    if (!this._trackingRafId) {
+      const tick = () => {
+        if (!this.isActive) {
+          this._stopTrackingLoop();
+          return;
+        }
+        this._updatePositions(true);
+        this._trackingRafId = requestAnimationFrame(tick);
+      };
+      this._trackingRafId = requestAnimationFrame(tick);
+    }
+
+    if (durationMs > 0) {
+      this._trackingEndTimer = setTimeout(() => {
+        this._trackingEndTimer = null;
+        if (!this._isDraggingPanel) {
+          this._stopTrackingLoop();
+        }
+      }, durationMs);
+    }
+  }
+
+  /** Stop the live tracking loop and re-enable smooth step-to-step transitions */
+  _stopTrackingLoop() {
+    if (this._trackingRafId) {
+      cancelAnimationFrame(this._trackingRafId);
+      this._trackingRafId = null;
+    }
+    if (this._trackingEndTimer) {
+      clearTimeout(this._trackingEndTimer);
+      this._trackingEndTimer = null;
+    }
+    this.spotlight.classList.remove('is-tracking');
+    this.popover.classList.remove('is-tracking');
+  }
+
+  _onPanelResizeStart() {
+    if (!this.isActive) return;
+    this._userResizedDuringTour = true;
+    this._isDraggingPanel = true;
+    const panelLeft = document.getElementById('panelLeft');
+    if (panelLeft) panelLeft.style.transition = '';
+    this._startTrackingLoop(0);
+  }
+
+  _onPanelResize() {
+    if (!this.isActive) return;
+    if (!this._isDraggingPanel) {
+      // Handle fullscreen button toggles or programmatic resizes smoothly
+      this._startTrackingLoop(320);
+    }
+  }
+
+  _onPanelResizeEnd() {
+    if (!this.isActive) return;
+    this._isDraggingPanel = false;
+    // Keep tracking through any CSS width settle transition (250ms on desktop)
+    this._startTrackingLoop(300);
   }
 
   /** Update physical positions of spotlight box and popover */
-  _updatePositions() {
+  _updatePositions(isLiveTracking = false) {
     const step = this.steps[this.currentStep];
     const rect = this._getTargetRect(step.selector);
     if (!rect) return;
 
     const pad = step.targetPadding || 8;
-    this.spotlight.style.left = `${Math.max(0, rect.left - pad)}px`;
-    this.spotlight.style.top = `${Math.max(0, rect.top - pad)}px`;
-    this.spotlight.style.width = `${rect.width + pad * 2}px`;
-    this.spotlight.style.height = `${rect.height + pad * 2}px`;
+    const left = Math.max(2, rect.left - pad);
+    const top = Math.max(2, rect.top - pad);
+    const right = Math.min(window.innerWidth - 2, rect.right + pad);
+    const bottom = Math.min(window.innerHeight - 2, rect.bottom + pad);
 
-    this._positionPopover(rect, step);
+    this.spotlight.style.left = `${left}px`;
+    this.spotlight.style.top = `${top}px`;
+    this.spotlight.style.width = `${Math.max(0, right - left)}px`;
+    this.spotlight.style.height = `${Math.max(0, bottom - top)}px`;
+
+    this._positionPopover(rect, step, isLiveTracking);
   }
 
-  /** Smart popover placement with boundary clamping */
-  _positionPopover(targetRect, step) {
+  /** Smart popover placement with boundary clamping and collision avoidance */
+  _positionPopover(targetRect, step, isLiveTracking = false) {
     const popoverRect = this.popover.getBoundingClientRect();
     const pWidth = popoverRect.width || 330;
     const pHeight = popoverRect.height || 150;
@@ -428,22 +544,68 @@ export class TourGuide {
     let top = 0;
 
     if (isMobile) {
+      // Keep smooth transition on mobile so top<->bottom flips glide nicely
+      this.popover.classList.remove('is-tracking');
       left = Math.max(margin, (window.innerWidth - pWidth) / 2);
 
-      const pref = step.mobilePlacement || 'auto';
-      if (pref === 'top') {
-        top = margin;
-      } else if (pref === 'bottom') {
-        top = window.innerHeight - pHeight - margin;
+      if (step.id === 'splitter') {
+        const buffer = 18;
+        if (!this._mobileDock) {
+          this._mobileDock = targetRect.top < margin + pHeight + buffer ? 'bottom' : 'top';
+        } else if (this._mobileDock === 'top' && targetRect.top < margin + pHeight + buffer) {
+          this._mobileDock = 'bottom';
+        } else if (this._mobileDock === 'bottom' && targetRect.bottom > window.innerHeight - margin - pHeight - buffer) {
+          this._mobileDock = 'top';
+        }
+        top = this._mobileDock === 'bottom'
+          ? window.innerHeight - pHeight - margin
+          : margin;
       } else {
-        const targetCenterY = targetRect.top + targetRect.height / 2;
-        if (targetCenterY > window.innerHeight / 2) {
+        const pref = step.mobilePlacement || 'auto';
+        if (pref === 'top') {
           top = margin;
-        } else {
+        } else if (pref === 'bottom') {
           top = window.innerHeight - pHeight - margin;
+        } else {
+          const targetCenterY = targetRect.top + targetRect.height / 2;
+          if (targetCenterY > window.innerHeight / 2) {
+            top = margin;
+          } else {
+            top = window.innerHeight - pHeight - margin;
+          }
         }
       }
+    } else if (step.id === 'splitter') {
+      const gap = 20;
+      const roomLeft = targetRect.left - gap - margin;
+      const roomRight = window.innerWidth - targetRect.right - gap - margin;
+      const prevSide = this._desktopSide;
+
+      if (!this._desktopSide) {
+        this._desktopSide = (roomLeft >= pWidth || roomLeft >= roomRight) ? 'left' : 'right';
+      } else if (this._desktopSide === 'left' && roomLeft < pWidth && roomRight > roomLeft) {
+        this._desktopSide = 'right';
+      } else if (this._desktopSide === 'right' && roomRight < pWidth && roomLeft > roomRight) {
+        this._desktopSide = 'left';
+      }
+
+      const now = performance.now();
+      if (prevSide && prevSide !== this._desktopSide) {
+        // Smoothly glide across when flipping sides
+        this._popoverFlipUntil = now + 300;
+        this.popover.classList.remove('is-tracking');
+      } else if (isLiveTracking && now >= this._popoverFlipUntil) {
+        this.popover.classList.add('is-tracking');
+      } else if (!isLiveTracking) {
+        this.popover.classList.remove('is-tracking');
+      }
+
+      left = this._desktopSide === 'left'
+        ? targetRect.left - pWidth - gap
+        : targetRect.right + gap;
+      top = targetRect.top + (targetRect.height - pHeight) / 2;
     } else {
+      this.popover.classList.remove('is-tracking');
       const preferredPlacement = step.placement;
       if (preferredPlacement === 'inside-top-left') {
         left = targetRect.left + 24;

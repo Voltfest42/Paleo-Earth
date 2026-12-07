@@ -16,7 +16,7 @@ import { Slider   } from './slider.js?v=3';
 import { initSamsungCanvasFix } from './samsungFix.js?v=3';
 import { Chat     } from './chat.js';
 import { speak, stopAll, getPollyVoice, setPollyVoice, playStatic } from './tts.js';
-import { TourGuide } from './tour.js';
+import { TourGuide } from './tour.js?v=4';
 
 // ─── Data loading ──────────────────────────────────────────────────────────
 async function loadJSON(path) {
@@ -38,6 +38,7 @@ function initFullscreen() {
     panelRight.style.display = active ? 'none' : '';
     // handle stays visible to allow dragging out of fullscreen
     btnLeft.title = active ? 'Exit fullscreen' : 'Expand globe';
+    window.dispatchEvent(new CustomEvent('panelresize'));
   });
 
   btnRight.addEventListener('click', () => {
@@ -45,6 +46,7 @@ function initFullscreen() {
     panelLeft.style.display  = active ? 'none' : '';
     // handle stays visible to allow dragging out of fullscreen
     btnRight.title = active ? 'Exit fullscreen' : 'Expand info panel';
+    window.dispatchEvent(new CustomEvent('panelresize'));
   });
 
   // Escape key exits any fullscreen panel
@@ -92,6 +94,7 @@ function initResize() {
     handle.classList.add('dragging');
     document.body.style.cursor     = isMobile ? 'row-resize' : 'col-resize';
     document.body.style.userSelect = 'none';
+    window.dispatchEvent(new CustomEvent('panelresizestart'));
   };
 
   const dragMove = (x, y) => {
@@ -123,6 +126,7 @@ function initResize() {
       const newWidth = Math.max(320, Math.min(startWidth + delta, container.clientWidth - 280));
       panelLeft.style.width = `${newWidth}px`;
     }
+    window.dispatchEvent(new CustomEvent('panelresize'));
   };
 
   const dragEnd = () => {
@@ -131,6 +135,7 @@ function initResize() {
     handle.classList.remove('dragging');
     document.body.style.cursor     = '';
     document.body.style.userSelect = '';
+    window.dispatchEvent(new CustomEvent('panelresizeend'));
   };
 
   // Mouse events

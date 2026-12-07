@@ -2029,6 +2029,9 @@ input[type="range"]:hover::-webkit-slider-thumb {
   opacity: 1;
   visibility: visible;
 }
+.tour-spotlight-box.is-tracking {
+  transition: opacity 0.25s ease, visibility 0.25s ease !important;
+}
 
 
 /* Tour Floating Popover */
@@ -2058,6 +2061,9 @@ input[type="range"]:hover::-webkit-slider-thumb {
   visibility: visible;
   pointer-events: auto;
   transform: scale(1) translateY(0);
+}
+.tour-popover.is-tracking {
+  transition: opacity 0.2s ease, visibility 0.2s ease, transform 0.2s ease !important;
 }
 .tour-popover-header {
   display: flex;
