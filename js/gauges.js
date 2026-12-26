@@ -13,7 +13,7 @@ const GAUGE_DEFS = [
     unit:   '%',
     min:    -2.0,   // Sets floor so minimum O2 (1.8%) sits at ~10% of the dial
     max:    37.3,   // Exact dataset maximum (37.24%) fills the gauge to 100%
-    format: v => `${Math.max(0, v).toFixed(1)}%`,
+    format: v => Math.max(0, v).toFixed(1),
     // Colour stops: [value, hsl-hue]  (green=120, blue=210, yellow=45, red=0)
     colorStops: [
       [2,    210], // blue (anoxic early Cambrian)
@@ -44,7 +44,7 @@ const GAUGE_DEFS = [
     unit:   '°C',
     min:    5.5,    // Sets floor so minimum Temp (8.1°C) sits at ~10% of the dial
     max:    33.0,   // Exact dataset maximum (32.86°C) fills the gauge to 100%
-    format: v => `${v.toFixed(1)}°`,
+    format: v => v.toFixed(1),
     colorStops: [
       [8,    210], // blue (icehouse cold)
       [14,   120], // green (modern temperate)
@@ -107,6 +107,7 @@ export class GaugeSet {
     for (const def of GAUGE_DEFS) {
       const wrap = document.createElement('div');
       wrap.className = 'gauge-wrap';
+      wrap.hidden = true;
 
       const trackPath = arcPath(START_DEG, TOTAL_DEG);
       const fillPath  = arcPath(START_DEG, TOTAL_DEG); // same path, dashoffset controls fill
@@ -122,10 +123,10 @@ export class GaugeSet {
           stroke-dashoffset="${ARC_LEN}"
           stroke="hsl(120,70%,45%)"/>
         <text x="${CX}" y="${CY + 4}" text-anchor="middle"
-          font-size="10" font-weight="700" fill="#e8edf5"
+          font-size="12" font-weight="700" fill="#e8edf5"
           id="val-${def.key}">--</text>
         <text x="${CX}" y="${CY + 16}" text-anchor="middle"
-          font-size="7" fill="#7a91b5">${def.unit}</text>
+          font-size="9" fill="#b6c8df">${def.unit}</text>
       `;
 
       // Desktop Arc Gauge
@@ -155,7 +156,7 @@ export class GaugeSet {
       this._container.appendChild(wrap);
 
       this._gauges[def.key] = {
-        def,
+        def, wrap,
         fillEl:  svg.getElementById(`fill-${def.key}`),
         valueEl: svg.getElementById(`val-${def.key}`),
         barFillEl: barWrap.querySelector(`#bar-fill-${def.key}`),
@@ -167,15 +168,26 @@ export class GaugeSet {
     }
   }
 
+  setVisible(key, visible) {
+    const gauge = this._gauges[key];
+    gauge.wrap.hidden = !visible;
+    this._container.hidden = Object.values(this._gauges).every(g => g.wrap.hidden);
+    cancelAnimationFrame(gauge.rafId);
+    if (visible) {
+      gauge.current = gauge.target;
+      this._renderGauge(key);
+    }
+  }
+
   /**
-   * Animate all gauges to new climate values.
+   * Animate visible gauges to new climate values.
    * @param {{ o2Percent: number, co2Ppm: number, tempC: number }} data
    */
   updateGauges(data) {
     const map = { o2: data.o2Percent, co2: data.co2Ppm, temp: data.tempC };
     for (const [key, g] of Object.entries(this._gauges)) {
       g.target = map[key] ?? g.target;
-      this._animateGauge(key);
+      if (!g.wrap.hidden) this._animateGauge(key);
     }
   }
 
@@ -212,12 +224,13 @@ export class GaugeSet {
     const colorStr = `hsl(${Math.round(hue)},${Math.round(sat)}%,${Math.round(light)}%)`;
     
     fillEl.setAttribute('stroke', colorStr);
-    valueEl.textContent = def.format(current);
+    const value = def.format(current);
+    valueEl.textContent = value;
 
     // Update Mobile Bar Gauge
     barFillEl.style.width = `${fraction * 100}%`;
     barFillEl.style.backgroundColor = colorStr;
-    barValueEl.textContent = `${def.format(current)} ${def.unit}`;
+    barValueEl.textContent = `${value}${def.unit === 'ppm' ? ' ' : ''}${def.unit}`;
   }
 
   /** Set all gauges immediately without animation (for instant page load) */

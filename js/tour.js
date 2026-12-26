@@ -10,7 +10,7 @@
  *     to prevent obscuring highlighted controls.
  *  5. Step 4 specifically demonstrates the draggable splitter bar on mobile, smoothly
  *     expanding the encyclopedia and AI chat panel into full view for Step 5.
- *  6. Re-triggerable via Settings modal or the Tour button in viewport controls.
+ *  6. Re-triggerable from Settings.
  *  7. Full keyboard navigation (Escape, ArrowLeft, ArrowRight) and mobile responsiveness.
  */
 
@@ -34,7 +34,7 @@ export class TourGuide {
         id: 'globe',
         selector: '#globeContainer',
         title: 'The 3D Paleoglobe',
-        content: 'Click and drag anywhere to rotate Earth across 540 million years. Scroll or pinch to zoom. Use the top-right overlay buttons to toggle political borders, ancient continents, or climate atmosphere gauges.',
+        content: 'Drag to rotate Earth. Scroll or pinch to zoom. Choose a view under Map Type, including Surface to return to the natural globe. Use Layers to add borders and paleocontinents. Open Gauges to choose which global readings to show.',
         placement: 'inside-top-left',
         mobilePlacement: 'bottom',
         targetPadding: 6

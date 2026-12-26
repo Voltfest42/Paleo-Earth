@@ -46,6 +46,11 @@ def process_temperatures():
     temp_by_ma = {}
     for f in files:
         ma = int(os.path.basename(f).split("_")[0])
+        # Exclude the anomalously cold 65 Ma grid from the background
+        # climate curve, including its interpolated 1 Myr steps.
+        # This matches texture_generator.paleoland.temperature_ages(65).
+        if ma == 65:
+            continue
         with open(f, "r", encoding="utf-8") as fp:
             grid = [[float(val) for val in line.strip().split(",")] for line in fp if line.strip()]
 
@@ -59,6 +64,8 @@ def process_temperatures():
         gmst = weighted_temp_sum / sum_weights
         temp_by_ma[ma] = round(gmst, 2)
 
+    if not {60, 70}.issubset(temp_by_ma):
+        raise ValueError("Both 60 and 70 Ma are required for the background climate at 65 Ma")
     print(f"Calculated GMST for {len(temp_by_ma)} discrete time slices.")
 
     # Fill in any missing 1 Ma intervals between 0 and 540 by linear interpolation

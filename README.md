@@ -14,7 +14,10 @@
   - Scrub seamlessly through **109 discrete paleogeographic reconstructions** at strict 5-million-year intervals (`0 Ma` to `540 Ma`).
   - Toggle **Modern Political Borders** projected onto ancient continental plates to track where modern countries sat in deep time.
   - Toggle **Interactive Paleocontinents** with outline overlays and real-time hover identification for ancient and modern landmasses (*Pangaea, Gondwana, Laurasia, Laurussia, Laurentia, Baltica, Siberia, Indian Subcontinent*, and modern continents).
-  - Three selectable texture quality tiers (**High 4K/2K**, **Medium 2K/1K**, **Low 1K**) that hot-swap on the fly for desktop and mobile performance.
+  - Diffuse and OpenGL normal maps use matching widths of 4096, 2048 and 1024 pixels on High, Medium and Low. Surface roughness widths are 2048, 1024 and 1024. The surface uses normal strength 2.0.
+  - **Topography**, **Temperature** and **Rainfall** each replace the surface with a single diffuse texture. Fixed scales show bedrock elevation and ocean depth, annual mean temperature or daily precipitation averaged over the year. Both climate maps trace the corrected PaleoDEM coastline and have separate land and sea colour keys. Choose **Surface** under **Map Type** to restore the natural globe.
+  - **Layers** lets you combine political borders and paleocontinents. **Gauges** lets you show oxygen, carbon dioxide and global temperature individually. Counts show how many items are active. Changes to the map or timeline preserve these selections.
+  - **Settings** and **About & Credits** sit at the bottom right of the globe. Choose **Start Tour** in Settings to replay the introductory tour.
 - **Geologic Time Scale (GTS) Scrubber & Keyframe Engine:**
   - Interactive timeline slider (`540 Ma` to `Today`) paired with an ICS-calibrated **Geologic Time Scale ribbon** covering all 12 Phanerozoic periods (**Cambrian, Ordovician, Silurian, Devonian, Carboniferous, Permian, Triassic, Jurassic, Cretaceous, Paleogene, Neogene, Quaternary**).
   - **46 curated keyframes**: 35 sub-period stages (Early, Middle, Late) and 11 major evolutionary and mass extinction events (*Cambrian Explosion, Great Ordovician Biodiversification Event, End-Ordovician Mass Extinction, Late Devonian Mass Extinction, Carboniferous Rainforest Collapse, Permian-Triassic "Great Dying", Triassic-Jurassic Mass Extinction, Mesozoic Marine Revolution, K-Pg Mass Extinction, Paleocene-Eocene Thermal Maximum, Eocene-Oligocene Transition*).
@@ -91,9 +94,12 @@ Paleo Earth/
 │   ├── handler.py              # AWS Lambda entry point for /chat and /tts endpoints
 │   └── requirements.txt        # Python Lambda dependencies
 ├── textures/
-│   ├── high/                   # 4K diffuse & borders, 2K normal & roughness maps (frames 1–109)
-│   ├── medium/                 # 2K diffuse & borders, 1K normal & roughness maps (frames 1–109)
-│   ├── low/                    # 1K diffuse, borders, normal & roughness maps (frames 1–109)
+│   ├── surface/                # Diffuse, normal and roughness JPEGs in high, medium and low
+│   ├── borders/                # Political border PNGs in high, medium and low
+│   ├── surface_legacy/         # Original JPEGs for offline comparison
+│   ├── rainfall/               # Mean daily precipitation in mm/day
+│   ├── temperature/            # Annual mean surface temperature in degrees Celsius
+│   ├── topography/             # Bedrock elevation and ocean depth
 │   ├── continents_color_id/    # 2K RGB color-ID lookup maps for paleocontinent picking
 │   └── continents_outlines/    # 2K colored paleocontinent border overlays
 ├── images/
@@ -102,8 +108,11 @@ Paleo Earth/
 ├── audio/
 │   ├── summaries/              # Pre-generated Polly neural MP3s for keyframe summaries
 │   └── wiki/                   # Pre-generated Polly neural MP3s for encyclopedia articles
-└── scripts/                    # Offline Python asset-processing & data-scraping utilities
+├── scripts/                    # Asset processing, loader checks and staging deployment
+└── texture_generator/          # Surface generation, overrides and offline review
 ```
+
+The globe loads one base map at a time from the surface, topography, temperature or rainfall folders, each with 109 frames per quality tier (4K, 2K and 1K). Political borders remain optional on all four maps. See [map sources and limitations](texture_generator/README.md#topography-and-climate-maps) for grid resolution, the 65 Ma temperature correction and the change of precipitation source at 0 Ma. The two continent layers keep their own paths. See the [staging instructions](texture_generator/README.md#preparing-a-staging-release) for package validation and deployment.
 
 ---
 

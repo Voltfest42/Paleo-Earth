@@ -64,30 +64,50 @@ export function getTextureQuality() {
   return ACTIVE_TEXTURE_QUALITY;
 }
 
+// Each globe layer owns its quality folders.
+export const SURFACE_ROOT = 'textures/surface';
+export const MAP_ROOTS = {
+  surface: SURFACE_ROOT,
+  topography: 'textures/topography',
+  temperature: 'textures/temperature',
+  rainfall: 'textures/rainfall'
+};
+export const BORDERS_ROOT = 'textures/borders';
 const QUALITY_RES_MAP = {
-  high: { diffuse: '4k', rough: '2k', normal: '2k', borders: '4k' },
-  medium: { diffuse: '2k', rough: '1k', normal: '1k', borders: '2k' },
-  low: { diffuse: '1k', rough: '1k', normal: '1k', borders: '1k' }
+  high: { surface: '4k', rough: '2k', borders: '4k' },
+  medium: { surface: '2k', rough: '1k', borders: '2k' },
+  low: { surface: '1k', rough: '1k', borders: '1k' }
 };
 
+function surfacePath(channel, index, root = SURFACE_ROOT) {
+  const tier = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY];
+  const res = channel === 'roughness' ? tier.rough : tier.surface;
+  return `${root}/${ACTIVE_TEXTURE_QUALITY}/earth_${channel}_${res}_${index}.jpg`;
+}
+
 export function diffusePath(index, ma) {
-  const res = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY].diffuse;
-  return `textures/${ACTIVE_TEXTURE_QUALITY}/earth_diffuse_${res}_${index}.jpg`;
+  return surfacePath('diffuse', index);
 }
 
 export function normalPath(index, ma) {
-  const res = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY].normal;
-  return `textures/${ACTIVE_TEXTURE_QUALITY}/earth_normal_${res}_${index}.jpg`;
+  return surfacePath('normal', index);
 }
 
 export function roughnessPath(index, ma) {
-  const res = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY].rough;
-  return `textures/${ACTIVE_TEXTURE_QUALITY}/earth_roughness_${res}_${index}.jpg`;
+  return surfacePath('roughness', index);
+}
+
+// Mutually exclusive base maps. A null channel leaves its shader slot empty.
+export function baseMapPaths(mode, index, ma) {
+  if (mode !== 'surface') {
+    return [surfacePath('diffuse', index, MAP_ROOTS[mode]), null, null];
+  }
+  return [diffusePath(index, ma), normalPath(index, ma), roughnessPath(index, ma)];
 }
 
 export function bordersPath(index, ma) {
   const res = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY].borders;
-  return `textures/${ACTIVE_TEXTURE_QUALITY}/earth_borders_${res}_${index}.png`;
+  return `${BORDERS_ROOT}/${ACTIVE_TEXTURE_QUALITY}/earth_borders_${res}_${index}.png`;
 }
 
 export function continentIdPath(index, ma) {
@@ -139,15 +159,16 @@ export const EVENT_SNAP_RADIUS  = 5;  // Ma
 // Debounce delay (ms) after slider stops before updating chat context divider
 export const SLIDER_DEBOUNCE_MS = 300;
 
-// Texture cache size (number of frames kept in GPU memory; each frame has diffuse, normal, rough)
+// Texture cache size (number of frames kept in GPU memory; only the surface uses normals and roughness)
 export const TEXTURE_CACHE_SIZE = 16;
 
 // Timeline animation duration in seconds for full 0 to 540 Ma playback
 // 24 seconds provides a smooth, cinematic cadence (~4.5 frames/sec) with ample lookahead headroom
 export const SLIDER_PLAY_DURATION_SEC = 24.0;
 
-// Normal map strength in the shader (0.10 = 10% strength, 0.0 = disabled)
-export const NORMAL_MAP_SCALE = 0.1;
+// The offline comparison viewer also reads the original strength.
+export const NORMAL_MAP_SCALE = 2.0;
+export const LEGACY_NORMAL_MAP_SCALE = 0.1;
 
 // â”€â”€â”€ Globe Lighting & Shading Settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Ambient light intensity (higher keeps unlit terrain readable and prevents pitch-black shadows)

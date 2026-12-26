@@ -1,0 +1,32 @@
+{
+  "temperature": {
+    "unit": "°C",
+    "label": "Temperature",
+    "note": "Mean annual surface temperature",
+    "stops": [
+      [-40, "#482785", "#292856"],
+      [-20, "#465ec4", "#304572"],
+      [-10, "#389cdb", "#276a91"],
+      [0, "#a2e2f2", "#6098ae"],
+      [10, "#fff3b7", "#b3b094"],
+      [20, "#ffb94b", "#bb8550"],
+      [30, "#ed5937", "#a34c3f"],
+      [40, "#951440", "#5a2541"]
+    ]
+  },
+  "rainfall": {
+    "unit": "mm/day",
+    "label": "Rainfall",
+    "note": "Estimated daily precipitation averaged over the year, including snow as water equivalent",
+    "stops": [
+      [0, "#ad5130", "#723d37"],
+      [0.5, "#eda553", "#ab764c"],
+      [1, "#fae398", "#ada783"],
+      [2, "#bde19b", "#79a18a"],
+      [4, "#44c6b5", "#277f89"],
+      [6, "#318dd0", "#265788"],
+      [9, "#384fb1", "#283166"],
+      [12, "#662573", "#371b4c"]
+    ]
+  }
+}

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaleoEarth · Surface study</title>
+<style>
+:root{color-scheme:dark;--a:#9ee5d5;--dim:#9fb3c1;--edge:#283945;font:16px/1.5 system-ui,sans-serif;background:#061019;color:#f0f5f8}
+*{box-sizing:border-box}body{margin:0 auto;width:min(94%,1420px);padding:clamp(16px,4vh,50px) 0}
+header,section,figcaption,nav,footer,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,section,figcaption,footer{justify-content:space-between}
+header{border-bottom:1px solid var(--edge);padding-bottom:18px}
+.brand{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:600;letter-spacing:-.02em}
+svg{width:26px;height:26px;color:var(--a)}
+small,.kicker{color:var(--a);font-size:11px;letter-spacing:.15em;font-weight:600;text-transform:uppercase}
+nav{gap:4px}button{cursor:pointer;border:1px solid transparent;background:transparent;color:var(--dim);padding:8px 14px;border-radius:6px;font:inherit;font-size:14px}
+button:hover{border-color:var(--a);color:white}button[aria-pressed=true],#play{background:var(--a);color:#082127;font-weight:600}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+section{padding:24px 0 15px}h1{font-size:clamp(26px,3vw,40px);font-weight:500;line-height:1.16;letter-spacing:-.04em;margin:4px 0}
+p,footer,figcaption span{color:var(--dim);font-size:14px;margin:0}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+figure{margin:0}figcaption{padding:10px 0;font-weight:550;font-size:17px}figcaption span{font-weight:400;font-variant-numeric:tabular-nums}
+img{width:100%;display:block;border-radius:6px;background:#0b1c29;aspect-ratio:672/404}
+.climate img{aspect-ratio:2}
+.controls{margin-top:22px;gap:6px}.controls>button{border-color:var(--edge);font-size:16px}
+#play{min-width:83px}
+#times{flex:1;display:grid;grid-template-columns:repeat(10,1fr);margin-left:10px;gap:4px}
+#times button{font-variant-numeric:tabular-nums;padding:9px 0;border-radius:0;border-top:2px solid var(--edge)}
+#times button[aria-pressed=true]{color:var(--a);border-top-color:var(--a);background:#102831}
+footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--edge);font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:850px){.controls{justify-content:center}#times{flex:1 0 100%;margin:6px 0 0}#times button{font-size:12px}figcaption{font-size:15px}}
+@media(max-width:680px){main{grid-template-columns:1fr;gap:8px}section{gap:4px;padding-top:14px}nav button{padding:7px 10px}p,figcaption span{font-size:12px}}
+</style>
+<header>
+ <div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="7" ry="14"/><path d="M2 16h28M5 8Q16 14 27 8M5 24Q16 18 27 24"/></svg>PaleoEarth</div>
+ <nav aria-label="Study"><button id="desert">Desert</button><button id="forest">Forest</button><button id="climate">65 Ma climate</button></nav>
+</header>
+<section>
+ <div><small id="heading"></small><h1 id="age"></h1></div>
+ <p id="subtitle"></p>
+</section>
+<main>
+ <figure><figcaption>Previous <span id="old"></span></figcaption><img id="left" alt="Previous reconstruction"></figure>
+ <figure><figcaption>Updated <span id="new"></span></figcaption><img id="right" alt="Updated reconstruction"></figure>
+</main>
+<div class="controls" id="controls">
+ <button id="back" aria-label="Younger frame">←</button><button id="play">Play</button>
+ <button id="next" aria-label="Older frame">→</button><div id="times" aria-label="Age in millions of years"></div>
+</div>
+<footer><span id="hint"></span><span>Scotese &amp; Wright PaleoDEM · PALEOMAP · NASA Blue Marble · GEBCO</span></footer>
+<script>
+const data = __DATA__;
+const el = id => document.getElementById(id);
+const ages = Object.keys(data).map(Number).filter(age=>age!==65).sort((a,b)=>a-b);
+let mode='desert', index=1, timer=null, direction=1;
+const buttons=ages.map((age,i)=>{
+  const b=document.createElement('button');
+  b.textContent=age;
+  b.setAttribute('aria-label',age+' million years ago');
+  b.onclick=()=>{stop();index=i;render()};
+  el('times').appendChild(b);
+  return b;
+});
+function render(){
+  const climate=mode==='climate';
+  const age=climate?65:ages[index];
+  document.body.classList.toggle('climate',climate);
+  el('controls').hidden=climate;
+  el('heading').textContent=climate?'Background climate':mode==='desert'?'Desert  /  24° S, 15° W':'Forest  /  39° N, 112° E';
+  el('age').textContent=age+' million years ago';
+  el('subtitle').textContent=climate?'The updated frame uses the 60 and 70 Ma temperature grids.':'Same coordinates in both 4K diffuse maps. Each step spans 5 million years.';
+  el('old').textContent=climate?'8.09 °C global mean':'Original surface detail';
+  el('new').textContent=climate?'21.46 °C estimated mean':'Layered surface detail';
+  el('hint').textContent=climate?'The original 65 Ma temperature grid is preserved separately.':'Use ← and → to step through time. Space plays or pauses the sequence.';
+  for(const key of ['desert','forest','climate']) el(key).setAttribute('aria-pressed',String(key===mode));
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+  [el('left').src,el('right').src]=data[age][mode];
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
+function step(delta){stop();index=Math.max(0,Math.min(ages.length-1,index+delta));render()}
+function play(){
+  if(timer!==null){stop();return}
+  el('play').textContent='Pause';
+  timer=setInterval(()=>{
+    if(index===ages.length-1)direction=-1;
+    if(index===0)direction=1;
+    index+=direction;
+    render();
+  },850);
+}
+el('back').onclick=()=>step(-1);
+el('next').onclick=()=>step(1);
+el('play').onclick=play;
+for(const key of ['desert','forest','climate'])el(key).onclick=()=>{stop();mode=key;render()};
+document.addEventListener('keydown',e=>{
+  if(mode==='climate'||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
+  if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();step(e.code==='ArrowRight'?1:-1)}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+render();
+</script>
+</html>

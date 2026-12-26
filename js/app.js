@@ -10,13 +10,13 @@
  */
 
 import { DEV_MODE, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
-import { Globe    } from './globe.js?v=3';
-import { GaugeSet } from './gauges.js';
+import { Globe    } from './globe.js?v=7';
+import { GaugeSet } from './gauges.js?v=2';
 import { Slider   } from './slider.js?v=3';
 import { initSamsungCanvasFix } from './samsungFix.js?v=3';
 import { Chat     } from './chat.js';
 import { speak, stopAll, getPollyVoice, setPollyVoice, playStatic } from './tts.js';
-import { TourGuide } from './tour.js?v=4';
+import { TourGuide } from './tour.js?v=7';
 
 // ─── Data loading ──────────────────────────────────────────────────────────
 async function loadJSON(path) {
@@ -25,7 +25,159 @@ async function loadJSON(path) {
   return res.json();
 }
 
-// ─── Panel fullscreen toggle ───────────────────────────────────────────────
+// Disclosure buttons keep the globe interactive while the user compares options.
+function initViewMenus() {
+  let openMenu = null;
+  function close(restoreFocus = false) {
+    if (!openMenu) return;
+    const trigger = openMenu.querySelector('button');
+    openMenu.querySelector('fieldset').hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    openMenu = null;
+    if (restoreFocus) trigger.focus({preventScroll: true});
+  }
+  function closeOutside(event) {
+    if (openMenu && !openMenu.contains(event.target)) close();
+  }
+  document.addEventListener('pointerdown', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  document.addEventListener('keydown', event => {
+    if (openMenu && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    }
+  }, true);
+
+  for (const menu of document.querySelectorAll('.view-menu')) {
+    const trigger = menu.querySelector('button');
+    const panel = menu.querySelector('fieldset');
+    const count = trigger.querySelector('.view-count');
+    trigger.addEventListener('click', () => {
+      const wasOpen = menu === openMenu;
+      close();
+      if (wasOpen) return;
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      openMenu = menu;
+    });
+    if (count) {
+      const updateCount = () => {
+        const total = panel.querySelectorAll('input:checked').length;
+        count.hidden = !total;
+        count.textContent = total || '';
+      };
+      panel.addEventListener('change', updateCount);
+      updateCount();
+    } else {
+      // Arrow keys can cycle the radios without closing the picker.
+      panel.addEventListener('click', event => {
+        if (event.target.type === 'radio' && !event.target.matches(':focus-visible')) close(true);
+      });
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Enter') close(true);
+      });
+    }
+  }
+}
+
+// The same palettes drive the generator and the map key.
+function initBaseMaps(globe) {
+  const choices = Array.from(document.querySelectorAll('input[name="mapType"]'));
+  const trigger = document.getElementById('mapTypeBtn');
+  const legend = document.getElementById('mapLegend');
+  const scales = legend.querySelector('.map-scales');
+  const title = legend.querySelector('summary strong');
+  const unit = legend.querySelector('summary span');
+  const notice = document.getElementById('mapNotice');
+  const palettes = new Map();
+  let current = 'surface';
+  let noticeTimer;
+
+  function addScale(label, stops, column) {
+    const heading = document.createElement('div');
+    heading.textContent = label;
+    const ramp = document.createElement('div');
+    ramp.className = 'map-ramp';
+    ramp.style.backgroundImage = `linear-gradient(to right, ${stops.map(s => s[column]).join(',')})`;
+    stops.forEach(([value], i) => {
+      const tick = document.createElement('span');
+      tick.style.left = `${100 * i / (stops.length - 1)}%`;
+      tick.textContent = (i === 0 && value < 0 ? '\u2264' : '') + value +
+                         (i === stops.length - 1 ? '+' : '');
+      ramp.append(tick);
+    });
+    scales.append(heading, ramp);
+  }
+
+  async function drawKey(mode) {
+    current = mode;
+    legend.hidden = mode === 'surface';
+    if (legend.hidden) return;
+    title.textContent = 'Map key';
+    unit.textContent = '';
+    scales.textContent = 'Loading scales\u2026';
+    const relief = mode === 'topography';
+    const name = relief ? 'topography' : 'climate-maps';
+    if (!palettes.has(name)) {
+      palettes.set(name, loadJSON(new URL(`../data/${name}.json`, import.meta.url)));
+    }
+    try {
+      const data = await palettes.get(name);
+      if (mode !== current) return;
+      scales.replaceChildren();
+      if (relief) {
+        title.textContent = 'Topography';
+        unit.textContent = 'Metres';
+        addScale('Land elevation', data.land, 1);
+        addScale('Ocean depth', data.ocean, 1);
+      } else {
+        const palette = data[mode];
+        title.textContent = palette.label;
+        unit.textContent = palette.unit;
+        const note = document.createElement('p');
+        note.textContent = palette.note;
+        scales.append(note);
+        addScale('Land', palette.stops, 1);
+        addScale('Ocean', palette.stops, 2);
+      }
+    } catch {
+      palettes.delete(name);
+      if (mode === current) scales.textContent = 'Map key unavailable';
+    }
+  }
+
+  function syncSelection(mode, displayed) {
+    trigger.setAttribute('aria-busy', String(mode !== displayed));
+    if (trigger.dataset.selected === mode && trigger.getAttribute('aria-label')) return;
+    const selected = choices.find(input => input.value === mode);
+    selected.checked = true;
+    const label = selected.labels[0].textContent.trim();
+    trigger.dataset.selected = mode;
+    trigger.querySelector('span').textContent = mode === 'surface' ? 'Map Type' : label;
+    trigger.setAttribute('aria-label', `Map Type, ${label}`);
+  }
+
+  globe.onMapChange = (mode, displayed, failed) => {
+    syncSelection(mode, displayed);
+    // Keep the key for the visible texture while the next one is loading.
+    if (current !== displayed) drawKey(displayed);
+    if (failed) {
+      notice.textContent = 'Map unavailable. Try again.';
+      notice.hidden = false;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice.hidden = true; }, 4000);
+    }
+  };
+  syncSelection(globe.mapMode, globe.mapMode);
+  for (const input of choices) {
+    input.addEventListener('change', () => {
+      notice.hidden = true;
+      globe.setMapMode(input.value);
+    });
+  }
+}
+
 function initFullscreen() {
   const panelLeft  = document.getElementById('panelLeft');
   const panelRight = document.getElementById('panelRight');
@@ -245,13 +397,6 @@ async function main() {
   const tourGuide = new TourGuide();
   tourGuide.init();
 
-  const tourGuideBtn = document.getElementById('tourGuideBtn');
-  if (tourGuideBtn) {
-    tourGuideBtn.addEventListener('click', () => {
-      tourGuide.start();
-    });
-  }
-
   const settingsRestartTourBtn = document.getElementById('settingsRestartTourBtn');
   if (settingsRestartTourBtn && settingsModal) {
     settingsRestartTourBtn.addEventListener('click', () => {
@@ -287,10 +432,10 @@ async function main() {
   let keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles;
   try {
     [keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles] = await Promise.all([
-      loadJSON('data/keyframes.json'),
+      loadJSON(new URL('../data/keyframes.json', import.meta.url)),
       loadJSON('data/summaries.json'),
       loadJSON('data/image-library.json').then(d => d.images || []),
-      loadJSON('data/climate.json').catch(() => null),
+      loadJSON(new URL('../data/climate.json', import.meta.url)).catch(() => null),
       loadJSON('data/keyframe-images.json').catch(() => ({})),
       loadJSON('data/wiki.json').catch(() => ({})),
     ]);
@@ -309,29 +454,24 @@ async function main() {
   // Load the initial texture (0 Ma / frame 1)
   await globe.setMa(0);
   globe.setLoading(false);
+  initBaseMaps(globe);
+  const borders = document.getElementById('showBorders');
+  const continents = document.getElementById('showContinents');
+  borders.checked = globe.getBordersEnabled();
+  continents.checked = globe._showContinents;
+  borders.addEventListener('change', () => globe.setBordersEnabled(borders.checked));
+  continents.addEventListener('change', () => {
+    globe.setContinentsEnabled(continents.checked);
+    clearHover();
+  });
 
-  // Political borders overlay toggle
-  const toggleBordersBtn = document.getElementById('toggleBordersBtn');
-  if (toggleBordersBtn) {
-    toggleBordersBtn.addEventListener('click', () => {
-      const active = globe.toggleBorders();
-      toggleBordersBtn.classList.toggle('active', active);
-      toggleBordersBtn.setAttribute('aria-pressed', String(active));
-      toggleBordersBtn.title = active
-        ? 'Hide Political Borders Overlay'
-        : 'Show Political Borders Overlay';
-    });
+  // Independent gauges share the same timeline on desktop and mobile.
+  const gauges = new GaugeSet(document.getElementById('gaugesContainer'));
+  for (const input of document.querySelectorAll('#gaugeOptions input')) {
+    input.checked = false;
+    input.addEventListener('change', () => gauges.setVisible(input.value, input.checked));
   }
-
-    // Continents overlay toggle
-  const toggleContinentsBtn = document.getElementById('toggleContinentsBtn');
-  if (toggleContinentsBtn) {
-    toggleContinentsBtn.addEventListener('click', () => {
-      const active = globe.toggleContinents();
-      toggleContinentsBtn.classList.toggle('active', active);
-      toggleContinentsBtn.setAttribute('aria-pressed', String(active));
-    });
-  }
+  initViewMenus();
 
   // Continent Hover Raycasting
   const tooltip = document.getElementById('continentTooltip');
@@ -361,6 +501,7 @@ async function main() {
   }
 
   globeContainer.addEventListener('mousemove', (e) => {
+    if (e.target.tagName !== 'CANVAS') return clearHover();
     const rect = globeContainer.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -403,43 +544,7 @@ async function main() {
     }
   }
 
-  // Update glow instantly if user toggles the button while already hovering
-  document.getElementById('toggleContinentsBtn').addEventListener('click', () => {
-     if (!globe._showContinents && currentHover !== null) {
-         // It just turned off
-         globe.setHoveredContinent(null, 0.0);
-     } else if (globe._showContinents && currentHover !== null) {
-         // It just turned on
-         const match = findClosestContinent(...currentHover.split(',').map(Number));
-         if (match.continent) {
-            globe.setHoveredContinent({r: match.raw[0], g: match.raw[1], b: match.raw[2], uiColor: match.continent.uiColor}, 0.6);
-         }
-     }
-  });
-
-
-  globeContainer.addEventListener('mouseleave', () => {
-      clearHover();
-  });
-
-  // Atmosphere gauges toggle
-  const toggleAtmosphereBtn = document.getElementById('toggleAtmosphereBtn');
-  const gaugesContainer = document.getElementById('gaugesContainer');
-  let atmosphereActive = false;
-  if (toggleAtmosphereBtn && gaugesContainer) {
-    toggleAtmosphereBtn.addEventListener('click', () => {
-      atmosphereActive = !atmosphereActive;
-      gaugesContainer.style.display = atmosphereActive ? '' : 'none';
-      toggleAtmosphereBtn.classList.toggle('active', atmosphereActive);
-      toggleAtmosphereBtn.setAttribute('aria-pressed', String(atmosphereActive));
-      toggleAtmosphereBtn.title = atmosphereActive
-        ? 'Hide Climate Gauges'
-        : 'Show Climate Gauges';
-    });
-  }
-
-  // Climate gauges
-  const gauges = new GaugeSet(document.getElementById('gaugesContainer'));
+  globeContainer.addEventListener('mouseleave', clearHover);
 
   // Chat
   const chat = new Chat({

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaleoEarth · Surface review</title>
+<style>
+  :root { color-scheme:dark; font:15px/1.45 system-ui,sans-serif; color:#e4edf5; background:#020509 }
+  * { box-sizing:border-box }
+  body { margin:0 }
+  #scene, #flat { position:fixed; inset:0; width:100%; height:100%; object-fit:contain }
+  #flat { background:#020509 }
+  header, footer { position:fixed; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center;
+                   justify-content:space-between; padding:24px 3.2vw; gap:12px; pointer-events:none }
+  header { top:0; background:linear-gradient(#03070ce6,transparent) }
+  footer { bottom:0; background:linear-gradient(transparent,#03070cf0) }
+  h1 { font-size:19px; font-weight:550; margin:0; letter-spacing:-.03em }
+  small { font-size:11px; color:#8edfcf; letter-spacing:2px; text-transform:uppercase }
+  button,select { font:inherit; font-size:14px; cursor:pointer; padding:9px 14px; border:1px solid #ffffff36;
+      background:#101a25ed; color:inherit; border-radius:8px; pointer-events:auto }
+  button[aria-pressed=true] { background:#b3ede1; border-color:#b3ede1; color:#102427; font-weight:600 }
+  select:hover,button:hover { border-color:#b3ede1 }
+  nav { display:flex; gap:6px; flex-wrap:wrap }
+  #status { color:#b3c3cf; font-size:13px }
+  @media(max-width:670px){ header,footer {padding:12px} button,select {padding:6px 9px} #status{font-size:11px} }
+</style>
+<!-- __LICENSE__ -->
+<script type="importmap">__IMPORTS__</script>
+<div id="scene"></div>
+<img id="flat" alt="PaleoEarth surface preview">
+<noscript>Open this HTML file in a browser with JavaScript enabled to compare the reconstructions.</noscript>
+<header>
+  <div><small>PaleoEarth &nbsp; / &nbsp; Surface review</small><h1 id="period">Earth</h1></div>
+  <nav aria-label="Texture set">
+    <select id="age" aria-label="Age in millions of years"></select>
+    <button id="current" aria-pressed="false">Original</button>
+    <button id="new" aria-pressed="true">Prototype</button>
+    <select id="quality" aria-label="Quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+    <select id="relief" aria-label="Normal map resolution and shader strength" title="Press N to compare normals on the same surface"></select>
+    <select id="view" aria-label="Map"><option value="globe">Globe</option><option value="diffuse">Diffuse</option><option value="normal">Normal</option><option value="roughness">Roughness</option></select>
+  </nav>
+</header>
+<footer>
+  <nav id="regions" aria-label="Camera presets">
+    <button data-pos="10,18">Africa</button><button data-pos="30,-96">Americas</button>
+    <button data-pos="22,103">Asia</button><button data-pos="-21,136">Australia</button>
+    <button data-pos="72,-36">Arctic</button><button data-pos="-84,37">Antarctica</button>
+  </nav>
+  <span id="status" role="status">Loading the PaleoEarth renderer…</span>
+</footer>
+<script>
+(() => {
+'use strict';
+const el = id => document.getElementById(id);
+const images = __IMAGES__;
+const stills = __STILLS__;
+const portable = __PORTABLE__;
+const focus = __FOCUS__;
+const study = __STUDY__;
+const views = __VIEWS__;
+const scales = __SCALES__;
+const mountains = __MOUNTAINS__;
+let age = __INITIAL__;
+for (const [ma,[name]] of Object.entries(views)) {
+  el('age').add(new Option(ma+' Ma / '+name, ma));
+}
+el('age').value = String(age);
+el('age').hidden = Object.keys(views).length === 1;
+const qualityMenu = el('quality');
+const relief = el('relief');
+if (study) {
+  el('current').textContent = 'Previous';
+  el('new').textContent = 'Updated';
+}
+if (portable) {
+  qualityMenu.replaceChildren(focus ? new Option('High · 4K','high') : new Option('1K preview','low'));
+  qualityMenu.disabled = true;
+}
+
+let globe, selection = 'new', token = 0;
+const status = el('status'), flat = el('flat');
+let THREE, loader, unavailable = false, activePair;
+const pending = new Map(), cache = new Map();
+const modern = el('regions').innerHTML;
+
+// Local classic scripts need no fetch or server, even on file://.
+window.paleoPair = (key, pair) => {
+  if (pending.has(key)) pending.get(key).value = pair;
+};
+function loadPair(ma, quality) {
+  if (portable || (quality === 'low' && images[ma].new.normal)) return Promise.resolve(images[ma]);
+  const key = ma+'-'+quality;
+  if (activePair?.key === key) return Promise.resolve(activePair.value);
+  if (pending.has(key)) return pending.get(key).promise;
+  const script = document.createElement('script');
+  const entry = {};
+  pending.set(key, entry);
+  entry.promise = new Promise((resolve,reject) => {
+    function finish() {
+      pending.delete(key);
+      script.remove();
+      if (entry.value) resolve(entry.value);
+      else reject(new Error('Missing local texture pack '+key));
+    }
+    script.src = 'review-assets/'+key+'.js';
+    script.onload = script.onerror = finish;
+    document.head.appendChild(script);
+  });
+  return entry.promise;
+}
+function showStill() {
+  const key = focus && selection==='new' ? (relief.value || 'updated') : selection;
+  flat.src = stills[age]?.[key] || images[age][selection].diffuse;
+  flat.hidden = false;
+}
+function normalOptions(quality,mode) {
+  const [matched,previous] = {high:[4,2],medium:[2,1],low:[1,1]}[quality];
+  const original = selection === 'current' && !study;
+  const prior = relief.value || 'updated';
+  relief.hidden = mode !== 'globe' || (unavailable && !focus);
+  relief.disabled = original;
+  const option = (size,scale,key) => new Option('Normals · '+size+'K / '+scale.toFixed(1),key);
+  const choices = [option(matched,scales.new,'updated'),option(matched,1,'unity')];
+  if (!study) choices.push(option(previous,scales.current,'previous'));
+  if (!study && matched !== previous) {
+    choices.push(option(matched,scales.current,'size'),option(previous,scales.new,'strength'));
+  }
+  relief.replaceChildren(...choices);
+  relief.value = choices.some(o=>o.value===prior) ? prior : 'updated';
+  if (original) {
+    relief.hidden = true;
+    return {channel:'normal', scale:scales.current};
+  }
+  const small = relief.value==='previous' || relief.value==='strength';
+  const scale = {updated:scales.new, unity:1, previous:scales.current,
+                 size:scales.current, strength:scales.new}[relief.value];
+  return {channel:small && matched!==previous ? 'previousNormal':'normal', scale};
+}
+function presets(keepCamera=false) {
+  const [label,lat,lon] = views[age];
+  el('period').textContent = label + ' / ' + age + ' Ma';
+  const choices = [['Overview',lat,lon],['Opposite side',-lat,lon+180],
+    ['Equator',0,lon],['North pole',84,lon],['South pole',-84,lon]];
+  if (study && age >= 190) choices.splice(1,2,['Desert',-24,-15,1.52],['Forest',39,112,1.52]);
+  if ([10,15,20].includes(age)) choices.push(['North Pacific',52,-174,1.8]);
+  if (age >= 10 && age <= 30) choices.push(['New Zealand',-48,179,1.55]);
+  el('regions').innerHTML = age ? choices.map(([name,y,x,d=3.43]) =>
+    `<button data-pos="${y},${x},${d}">${name}</button>`).join('') : modern;
+  if (mountains[age]) el('regions').insertAdjacentHTML('beforeend',
+    `<button data-pos="${mountains[age].join(',')},1.46">Mountains</button>`);
+  if (globe && !keepCamera) point(lat,lon);
+}
+function point(lat,lon,distance=3.43) {
+  lat *= Math.PI/180; lon *= Math.PI/180;
+  globe._camera.position.set(Math.cos(lat)*Math.cos(lon), Math.sin(lat), -Math.cos(lat)*Math.sin(lon)).multiplyScalar(distance);
+  globe._controls.update();
+}
+
+async function display(serial) {
+  for (const key of ['current','new']) el(key).setAttribute('aria-pressed',String(key===selection));
+  let quality = qualityMenu.value, warning = '';
+  const mode = el('view').value;
+  el('regions').style.visibility = mode==='globe' && !unavailable ? 'visible':'hidden';
+  if (mode === 'globe' && unavailable) {
+    normalOptions(quality,mode);
+    showStill();
+    status.textContent = focus ? 'Fixed view · N to compare normals · Space to switch surfaces'
+      : '3D unavailable. Use Space to compare stills or choose a flat map.';
+    return;
+  }
+  status.textContent = 'Loading textures…';
+  let pair;
+  try {
+    pair = await loadPair(age,quality);
+  } catch (err) {
+    if (serial!==token) return;
+    console.warn(err);
+    if (quality==='low') throw err;
+    pair = await loadPair(age,'low');
+    qualityMenu.value = quality = 'low';
+    warning = 'Local pack unavailable. Using 1K maps. ';
+  }
+  if (serial!==token) return;
+  activePair = {key:age+'-'+quality, value:pair};
+  const maps = pair[selection];
+  const normal = normalOptions(quality,mode);
+  if (mode !== 'globe') {
+    flat.hidden=false;
+    flat.src = maps[mode];
+    status.textContent = warning + age + ' Ma / ' + mode + ' / ' + el(selection).textContent;
+    return;
+  }
+  if (!globe) {
+    const modules = await Promise.all([import('three'), import('review-globe')]);
+    if (serial!==token) return;
+    THREE=modules[0];
+    loader = new THREE.TextureLoader();
+    globe = new modules[1].Globe(el('scene'));
+    globe._controls.autoRotateSpeed = 0;
+    if (focus) point(...mountains[age],1.46);
+    else point(...views[age].slice(1));
+  }
+  // Share the unchanged albedo and roughness when toggling normal maps.
+  const suffix = '/' + quality + '/' + age;
+  function load(channel) {
+    const key = selection + '/' + channel + suffix;
+    if (!cache.has(key)) cache.set(key,loader.loadAsync(maps[channel]));
+    return cache.get(key);
+  }
+  const [diffuse,normalMap,roughness] = await Promise.all(['diffuse',normal.channel,'roughness'].map(load));
+  if (serial!==token) return;
+  diffuse.colorSpace = THREE.SRGBColorSpace;
+  normalMap.colorSpace = roughness.colorSpace = THREE.NoColorSpace;
+  globe.setNormalScale(normal.scale);
+  Object.assign(globe._globeMaterial,{map:diffuse,normalMap,roughnessMap:roughness,needsUpdate:true});
+  // Keep only the active pair resident when stepping through all ages.
+  for (const [id,promise] of cache) {
+    if (id.endsWith(suffix)) continue;
+    cache.delete(id);
+    promise.then(tex=>tex.dispose()).catch(()=>{});
+  }
+  flat.hidden=true;
+  status.textContent = warning + (study ? '← → to step through time' : selection==='new' ? 'N to compare normals' : 'Original normals · '+scales.current)
+    + '  ·  Space to switch surfaces';
+}
+
+function update() {
+  const serial = ++token;
+  display(serial).catch(err=>{
+    if (serial !== token) return;
+    console.error(err);
+    unavailable = true;
+    if (el('view').value==='globe') update();
+    else status.textContent = 'Could not load the selected map.';
+  });
+}
+function choose(key) {selection=key;update();}
+for (const key of ['current','new']) el(key).onclick = ()=>choose(key);
+for (const id of ['quality','view','relief']) el(id).onchange = ()=>{ el(id).blur(); update(); };
+el('regions').onclick = e=>{
+  if (globe && e.target.dataset.pos) point(...e.target.dataset.pos.split(',').map(Number));
+};
+el('age').onchange = ()=>{ age=Number(el('age').value); el('age').blur(); presets(); update(); };
+document.addEventListener('keydown',e=>{
+  if ((e.code==='ArrowLeft' || e.code==='ArrowRight') && e.target.tagName!=='SELECT' &&
+      !e.ctrlKey && !e.metaKey && !e.altKey && Object.keys(views).length > 1) {
+    const ages = Object.keys(views).map(Number);
+    const next = ages[ages.indexOf(age)+(e.code==='ArrowRight' ? 1 : -1)];
+    if (next !== undefined) {
+      e.preventDefault();
+      age = next;
+      el('age').value = String(age);
+      presets(true);
+      update();
+    }
+  }
+  if (e.code==='KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      (study || selection==='new') && el('view').value==='globe' && (!unavailable || focus)) {
+    relief.value = relief.value==='updated' ? 'unity' : 'updated';
+    update();
+  }
+  if(e.code==='Space' && e.target.tagName!=='SELECT') {
+    e.preventDefault();
+    if(!e.repeat) choose(selection==='new'?'current':'new');
+  }
+});
+presets();
+showStill();
+update();
+})();
+</script>
+</html>

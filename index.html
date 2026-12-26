@@ -71,7 +71,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon.png">
   <link rel="apple-touch-icon" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=7">
 
   <!-- Three.js via import map (no build step required) -->
   <script type="importmap">
@@ -106,61 +106,87 @@
 
       <!-- Three.js renders into this div -->
       <div class="globe-container" id="globeContainer">
-        <!-- Viewport Overlay Controls (top right corner, below header) -->
-        <div class="globe-viewport-controls">
-          <button class="globe-control-btn" id="tourGuideBtn" title="Take Interactive Tour">
-            <svg class="globe-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+        <div class="globe-viewport-controls" role="group" aria-label="Globe controls">
+          <div class="view-menu" id="mapTypeMenu">
+            <button type="button" class="view-trigger" id="mapTypeBtn" aria-expanded="false" aria-controls="mapOptions" title="Map Type" data-selected="surface">
+              <img src="images/map-types.jpg" alt="" class="map-preview">
+              <span>Map Type</span>
+            </button>
+            <fieldset class="view-options map-options" id="mapOptions" aria-label="Map Type" hidden>
+              <label>
+                <input type="radio" name="mapType" value="surface" checked>
+                <img src="images/map-types.jpg" alt="" class="map-preview">
+                Surface
+              </label>
+              <label>
+                <input type="radio" name="mapType" value="topography">
+                <img src="images/map-types.jpg" alt="" class="map-preview">
+                Topography
+              </label>
+              <label>
+                <input type="radio" name="mapType" value="temperature">
+                <img src="images/map-types.jpg" alt="" class="map-preview">
+                Temperature
+              </label>
+              <label>
+                <input type="radio" name="mapType" value="rainfall">
+                <img src="images/map-types.jpg" alt="" class="map-preview">
+                Rainfall
+              </label>
+            </fieldset>
+          </div>
+          <div class="view-menu">
+            <button type="button" class="view-trigger" aria-expanded="false" aria-controls="layerOptions" title="Layers">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg>
+              <span>Layers</span>
+              <span class="view-count" hidden></span>
+            </button>
+            <fieldset class="view-options" id="layerOptions" aria-label="Layers" hidden>
+              <label><input type="checkbox" id="showBorders">Political borders</label>
+              <label><input type="checkbox" id="showContinents">Paleocontinents</label>
+            </fieldset>
+          </div>
+          <div class="view-menu">
+            <button type="button" class="view-trigger" aria-expanded="false" aria-controls="gaugeOptions" title="Gauges">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0M12 14l5-6 M5 13h1m12 0h1M12 5v1"/><circle cx="12" cy="14" r="1.5"/></svg>
+              <span>Gauges</span>
+              <span class="view-count" hidden></span>
+            </button>
+            <fieldset class="view-options" id="gaugeOptions" aria-label="Gauges" hidden>
+              <label><input type="checkbox" value="o2">Oxygen <span>O&#8322;</span></label>
+              <label><input type="checkbox" value="co2">Carbon dioxide <span>CO&#8322;</span></label>
+              <label><input type="checkbox" value="temp">Global temperature <span>&deg;C</span></label>
+            </fieldset>
+          </div>
+        </div>
+
+        <details id="mapLegend" class="map-key" open hidden>
+          <summary><strong>Map key</strong> <span></span></summary>
+          <div class="map-scales"></div>
+        </details>
+        <div id="mapNotice" role="status" hidden></div>
+
+        <div class="globe-utilities">
+          <button type="button" id="creditsBtn" aria-label="About &amp; Credits" title="About &amp; Credits">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 2-3 4 M12 17h.01"/>
             </svg>
-            <span class="btn-label">Tour</span>
           </button>
-          <button class="globe-control-btn" id="settingsBtn" title="Settings">
-            <svg class="globe-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" id="settingsBtn" aria-label="Settings" title="Settings">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
-              <span class="btn-label">Settings</span>
-            </button>
-            <button class="globe-control-btn" id="toggleBordersBtn" title="Toggle Political Borders Overlay" aria-pressed="false">
-            <svg class="globe-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
-              <line x1="9" y1="3" x2="9" y2="18"></line>
-              <line x1="15" y1="6" x2="15" y2="21"></line>
-            </svg>
-            <span class="btn-label">Borders</span>
-            <span class="status-dot"></span>
           </button>
-          <button class="globe-control-btn" id="toggleContinentsBtn" title="Toggle Paleocontinents" aria-pressed="false">
-            <svg class="globe-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-            </svg>
-            <span class="btn-label">Continents</span>
-            <span class="status-dot"></span>
-          </button>
-          <button class="globe-control-btn" id="toggleAtmosphereBtn" title="Show Climate Gauges" aria-pressed="false">
-            <svg class="globe-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
-            </svg>
-            <span class="btn-label">Atmosphere</span>
-            <span class="status-dot"></span>
-          </button>
-
         </div>
 
-        <button id="creditsBtn" class="credits-btn" title="About & Credits">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-          <line x1="12" y1="17" x2="12.01" y2="17"></line>
-        </svg>
-      </button>
-      <div class="globe-loading" id="globeLoading">
+        <div class="globe-loading" id="globeLoading">
           <div class="spinner"></div>
           <span>Loading Earth...</span>
         </div>
 
-        <div class="climate-gauges" id="gaugesContainer" style="display: none;">
+        <div class="climate-gauges" id="gaugesContainer" hidden>
           <!-- Populated by gauges.js -->
         </div>
       </div>
@@ -298,7 +324,7 @@
   </div>
 
   <!-- App entry point (ES module) -->
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=8"></script>
 
 
   
@@ -385,6 +411,7 @@
           <h3>Data Sources & Accreditation</h3>
           <ul class="credits-list">
             <li><strong>Paleogeography & Elevation:</strong> Based on the PALEOMAP Project by Christopher R. Scotese and Nicky Wright.</li>
+            <li><strong>Climate maps</strong> use Scotese's <a href="https://doi.org/10.5281/zenodo.8238875" target="_blank" rel="noopener noreferrer">temperature grids</a> and <a href="https://doi.org/10.5281/zenodo.10659112" target="_blank" rel="noopener noreferrer">Scotese et al. precipitation grids</a> (CC BY 4.0), resampled and coloured with PaleoDEM shorelines. These are regional estimates. The 65 Ma temperature map averages 60 and 70 Ma. Present-day precipitation uses NOAA's GPCP v2.3 climatology for 1991&ndash;2020.</li>
             <li><strong>Oxygen Curve:</strong> Mills et al. (2023) / GEOCARBSULF</li>
             <li><strong>Temperature Curve:</strong><br>
             Scotese, C. R., Song, H., Mills, B. J. W., & van der Meer, D. G. (2021). Phanerozoic paleotemperatures: The earth's changing climate during the last 540 million years. Earth-Science Reviews, 215, 103503.<br><br>

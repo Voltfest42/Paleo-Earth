@@ -1,0 +1,12 @@
+/sources/
+/output/
+/overrides/*
+!/overrides/README.md
+# Keep the two reviewed Pacific corrections with the generator.
+!/overrides/10Ma/
+!/overrides/15Ma/
+/overrides/10Ma/*
+/overrides/15Ma/*
+!/overrides/10Ma/deep_ocean.png
+!/overrides/15Ma/deep_ocean.png
+__pycache__/

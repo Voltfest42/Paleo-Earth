@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaleoEarth · Climate and topography</title>
+<style>
+__CSS__
+body { background:#050b13; display:flex; flex-direction:column; color:#e4edf6 }
+header, footer { padding:12px 18px; display:flex; align-items:center; gap:9px; flex-wrap:wrap;
+  background:#0a1019; border-bottom:1px solid #253242 }
+header strong { margin-right:auto; font-size:14px; letter-spacing:.03em }
+header strong span { color:#8fcfc8; font-weight:500; margin-left:6px }
+footer { border-top:1px solid #253242; font-size:12px; color:#b0bdcf; justify-content:center }
+footer small { margin-left:auto; color:#96aabc; font-size:11px }
+header select, header button, footer button { background:#111e2c; border:1px solid #354354; border-radius:7px;
+  color:#e6edf5; font:inherit; padding:7px 12px; cursor:pointer }
+header button:hover, footer button:hover { border-color:#81e7d8 }
+#flat { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#02050a; z-index:2 }
+#viewStatus { position:absolute; left:14px; bottom:12px; z-index:5; color:#d5e0ec; background:#09101bd9;
+  padding:5px 10px; font-size:12px; border-radius:7px; pointer-events:none }
+@media(max-width:620px){header strong{width:100%} header,footer{padding:9px;gap:6px} footer span{display:none} footer small{margin:auto}}
+</style>
+<script type="importmap">__IMPORTS__</script>
+</head>
+<body>
+<header>
+  <strong>PaleoEarth <span>Climate and topography</span></strong>
+  <button id="prev" aria-label="Previous age">←</button>
+  <select id="ages" aria-label="Age in millions of years"></select>
+  <button id="next" aria-label="Next age">→</button>
+  <select id="view" aria-label="Projection"><option>Globe</option><option>Flat map</option></select>
+</header>
+<main class="globe-container" id="scene">
+  <img id="flat" hidden alt="Global equirectangular reconstruction">
+  <div class="globe-viewport-controls" id="switch">__BUTTON__</div>
+  __KEY__
+  <span id="viewStatus">Preparing the map…</span>
+</main>
+<footer>
+  <button data-pos="24,-38,3.35">Atlantic</button>
+  <button data-pos="35,86,2.1">Himalayas</button>
+  <button data-pos="-43,178,1.8">New Zealand</button>
+  <button data-pos="0,0,3.45">Overview</button>
+  <span>Drag to rotate · Scroll to zoom · Space to compare</span>
+  <small>Scotese &amp; Wright · PALEOMAP · GPCP &middot; NASA Blue Marble · GEBCO</small>
+</footer>
+<script type="module">
+const maps = __MAPS__;
+const ages = __AGES__;
+const loadJSON = async name => (__STOPS__)[name];
+__KEY_JS__
+const el = id => document.getElementById(id);
+const menu = el('ages'), view = el('view'), flat = el('flat');
+let comparison = 'temperature';
+for (const age of ages) menu.add(new Option(age + ' Ma', age));
+let globe, webgl = false, mode = 'surface';
+function point(lat,lon,distance){
+  lat *= Math.PI/180; lon *= Math.PI/180;
+  globe._camera.position.set(Math.cos(lat)*Math.cos(lon),Math.sin(lat),-Math.cos(lat)*Math.sin(lon)).multiplyScalar(distance);
+  globe._controls.update();
+}
+function redraw(){
+  const age = Number(menu.value);
+  const isFlat = view.value === 'Flat map';
+  flat.hidden = !isFlat;
+  if (isFlat) flat.src = maps[`textures/${mode}/medium/earth_diffuse_2k_${age/5+1}.jpg`];
+  for (const b of document.querySelectorAll('footer button')) b.hidden = isFlat;
+  document.querySelector('footer span').textContent = isFlat ? 'Space to compare · Arrow keys to change age' :
+    'Drag to rotate · Scroll to zoom · Space to compare';
+  el('viewStatus').textContent = mode[0].toUpperCase()+mode.slice(1)+'  ·  '+age+' Ma  ·  2K';
+}
+try {
+  const [{Globe}, config] = await Promise.all([import('review-globe'), import('review-config')]);
+  config.setTextureQuality('medium');
+  globe = new Globe(el('scene'));
+  globe._controls.autoRotateSpeed = 0;
+  point(24,-38,3.35);
+  // Only the chosen comparison ages are bundled. Do not fetch adjacent frames or picking maps.
+  globe._cache.preload = () => {};
+  const load = globe._loader.load.bind(globe._loader);
+  globe._loader.load = (url,ok,progress,fail) => {
+    if (!maps[url]) return fail(new Error(url));
+    return load(maps[url],ok,progress,fail);
+  };
+  webgl = true;
+} catch (error) {
+  console.warn('Using flat maps',error);
+  view.value = 'Flat map';
+  view.disabled = true;
+  globe = {mapMode:'surface', setMapMode(next){this.mapMode=next; this.onMapChange(next,next)}};
+}
+initBaseMaps(globe);
+initViewMenus();
+const sync = globe.onMapChange;
+globe.onMapChange = (next, displayed, failed) => {
+  sync(next, displayed, failed);
+  if (next !== 'surface') comparison = next;
+  mode = displayed;
+  redraw();
+};
+globe.setMapMode(comparison);
+if (webgl) await globe.setMa(0);
+redraw();
+function changeAge(){
+  if (webgl) globe.setMa(Number(menu.value));
+  redraw();
+}
+function step(offset){
+  menu.selectedIndex = (menu.selectedIndex+offset+ages.length)%ages.length;
+  changeAge();
+}
+el('prev').onclick = () => step(-1);
+el('next').onclick = () => step(1);
+menu.onchange = changeAge;
+view.onchange = redraw;
+for (const b of document.querySelectorAll('[data-pos]')) b.onclick = () => point(...b.dataset.pos.split(',').map(Number));
+document.addEventListener('keydown',e=>{
+  if (e.target.closest('select,summary,.globe-viewport-controls') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code==='Space') {
+    e.preventDefault();
+    if (!e.repeat) globe.setMapMode(globe.mapMode === 'surface' ? comparison : 'surface');
+  }
+  if (e.key==='ArrowRight') step(1);
+  if (e.key==='ArrowLeft') step(-1);
+});
+</script>
+<!-- __LICENSE__ -->
+</body>
+</html>

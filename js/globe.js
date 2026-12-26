@@ -5,8 +5,7 @@
  * Atmosphere is rendered via a dedicated additive Fresnel shell that stays
  * strictly locked to the silhouette rim at all camera rotations and angles.
  *
- * Normal map and roughness map slots are present but commented out —
- * ready to uncomment when those textures are available in textures/.
+ * Generated normals use the diffuse resolution and full tangent-space slopes.
  */
 
 import * as THREE from 'three';
@@ -14,13 +13,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   TEXTURE_CACHE_SIZE,
   NORMAL_MAP_SCALE,
+  MAP_ROOTS,
   GLOBE_AMBIENT_LIGHT,
   GLOBE_SUN_LIGHT,
   GLOBE_SHADOW_LIFT_GAMMA,
   getFrameForMa,
-  diffusePath,
-  normalPath,
-  roughnessPath,
+  baseMapPaths,
   bordersPath,
   GLOBE_BORDERS_COLOR,
   continentIdPath,
@@ -61,6 +59,12 @@ const ATMO_FRAG = /* glsl */`
 `;
 
 // ─── LRU texture cache ──────────────────────────────────────────────────
+function disposeFrame(frame) {
+  frame?.diffuse.dispose();
+  frame?.normal?.dispose();
+  frame?.roughness?.dispose();
+}
+
 class TextureCache {
   constructor(loader, maxSize) {
     this._loader    = loader;
@@ -68,6 +72,8 @@ class TextureCache {
     this._map       = new Map();
     this._pending   = new Map();
     this._activeKey = null;
+    this.mode = 'surface';
+    this._retained = null;
   }
 
   has(key) {
@@ -79,6 +85,8 @@ class TextureCache {
   }
 
   setActiveKey(key) {
+    disposeFrame(this._retained);
+    this._retained = null;
     this._activeKey = key;
     if (this._map.has(key)) {
       this._map.get(key).lastUsed = Date.now();
@@ -97,23 +105,29 @@ class TextureCache {
       return this._pending.get(key);
     }
 
-    const promise = Promise.all([
-      this._load(diffusePath(index, ma)),
-      this._load(normalPath(index, ma)),
-      this._load(roughnessPath(index, ma)),
-    ]).then(([diffuse, normal, roughness]) => {
+    const mode = this.mode;
+    const paths = baseMapPaths(mode, index, ma);
+    const promise = Promise.allSettled(paths.map(path => path ? this._load(path) : null)).then(results => {
+      // Quality or base map changes invalidate pending loads, even for the same frame.
+      const failed = results.find(r => r.status === 'rejected');
+      if (this._pending.get(key) !== promise || failed) {
+        for (const result of results) result.value?.dispose();
+        if (failed && this._pending.get(key) === promise) throw failed.reason;
+        return null;
+      }
       this._pending.delete(key);
 
+      const [diffuse, normal, roughness] = results.map(r => r.value);
       diffuse.colorSpace   = THREE.SRGBColorSpace;
-      normal.colorSpace    = THREE.NoColorSpace;
-      roughness.colorSpace = THREE.NoColorSpace;
+      if (normal) normal.colorSpace = THREE.NoColorSpace;
+      if (roughness) roughness.colorSpace = THREE.NoColorSpace;
 
-      const entry = { diffuse, normal, roughness, lastUsed: Date.now() };
+      const entry = { mode, diffuse, normal, roughness, lastUsed: Date.now() };
       this._map.set(key, entry);
       this._evict();
       return entry;
     }).catch(err => {
-      this._pending.delete(key);
+      if (this._pending.get(key) === promise) this._pending.delete(key);
       throw err;
     });
 
@@ -144,20 +158,22 @@ class TextureCache {
         }
       }
       if (!oldestKey) break;
-      const entry = this._map.get(oldestKey);
-      if (entry.diffuse) entry.diffuse.dispose();
-      if (entry.normal) entry.normal.dispose();
-      if (entry.roughness) entry.roughness.dispose();
+      disposeFrame(this._map.get(oldestKey));
       this._map.delete(oldestKey);
     }
   }
 
-  dispose() {
-    for (const entry of this._map.values()) {
-      if (entry.diffuse) entry.diffuse.dispose();
-      if (entry.normal) entry.normal.dispose();
-      if (entry.roughness) entry.roughness.dispose();
+  dispose(keepDisplayed = false) {
+    // Keep at most one old frame live until the replacement is ready to draw.
+    if (!keepDisplayed) {
+      disposeFrame(this._retained);
+      this._retained = null;
     }
+    for (const [key, entry] of this._map) {
+      if (keepDisplayed && key === this._activeKey) this._retained = entry;
+      else disposeFrame(entry);
+    }
+    this._activeKey = null;
     this._map.clear();
     this._pending.clear();
   }
@@ -189,6 +205,10 @@ class BorderTextureCache {
     }
 
     const promise = this._load(bordersPath(index, ma)).then(tex => {
+      if (this._pending.get(key) !== promise) {
+        tex.dispose();
+        return null;
+      }
       this._pending.delete(key);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.lastUsed   = Date.now();
@@ -196,7 +216,7 @@ class BorderTextureCache {
       this._evict();
       return tex;
     }).catch(err => {
-      this._pending.delete(key);
+      if (this._pending.get(key) === promise) this._pending.delete(key);
       throw err;
     });
 
@@ -250,6 +270,7 @@ export class Globe {
     this._appliedTicket       = 0;
     this._targetMa            = null;
     this._displayedMa         = null;
+    this._displayedMode       = 'surface';
     this._debounceTimer       = null;
 
     // Political borders overlay state
@@ -364,6 +385,7 @@ export class Globe {
 
     // Uniforms object shared between Three.js shader and Globe controller
     this._customUniforms = {
+      reliefGain: { value: 0 },
       bordersMap:     { value: bordersPlaceholder },
 
       continentOutlineMap: { value: outlinePlaceholder },
@@ -390,7 +412,8 @@ export class Globe {
     // Shader hook: inject border overlay and shadow softening
     this._globeMaterial.onBeforeCompile = (shader) => {
       // Connect custom uniforms
-            shader.uniforms.bordersMap     = this._customUniforms.bordersMap;
+      shader.uniforms.reliefGain     = this._customUniforms.reliefGain;
+      shader.uniforms.bordersMap     = this._customUniforms.bordersMap;
       shader.uniforms.bordersOpacity = this._customUniforms.bordersOpacity;
       shader.uniforms.bordersColor   = this._customUniforms.bordersColor;
       
@@ -407,6 +430,7 @@ export class Globe {
         /* glsl */`
         #include <map_pars_fragment>
         
+        uniform float reliefGain;
         uniform sampler2D bordersMap;
         uniform float bordersOpacity;
         uniform vec3 bordersColor;
@@ -430,10 +454,13 @@ export class Globe {
           #ifdef DECODE_VIDEO_TEXTURE
             sampledDiffuseColor = vec4( mix( pow( sampledDiffuseColor.rgb * 0.9478672986 + vec3( 0.0521327014 ), vec3( 2.4 ) ), sampledDiffuseColor.rgb * 0.0773993808, vec3( lessThanEqual( sampledDiffuseColor.rgb, vec3( 0.04045 ) ) ) ), sampledDiffuseColor.w );
           #endif
-          // Soften deep shadow crevices in the texture to eliminate harsh cratering
-          #if ${GLOBE_SHADOW_LIFT_GAMMA < 1.0 ? '1' : '0'}
-            sampledDiffuseColor.rgb = pow(sampledDiffuseColor.rgb, vec3(${GLOBE_SHADOW_LIFT_GAMMA.toFixed(2)}));
-          #endif
+          if (reliefGain > 0.0) {
+            sampledDiffuseColor.rgb *= reliefGain;
+          } else {
+            #if ${GLOBE_SHADOW_LIFT_GAMMA < 1.0 ? '1' : '0'}
+              sampledDiffuseColor.rgb = pow(sampledDiffuseColor.rgb, vec3(${GLOBE_SHADOW_LIFT_GAMMA.toFixed(2)}));
+            #endif
+          }
           diffuseColor *= sampledDiffuseColor;
 
           
@@ -650,7 +677,9 @@ export class Globe {
 
 
       // Discard only if a strictly newer frame has ALREADY been applied to the globe
-      if (ticket < this._appliedTicket) {
+      if (!frame || ticket < this._appliedTicket) {
+        idTex?.dispose();
+        outlineTex?.dispose();
         return;
       }
 
@@ -661,15 +690,24 @@ export class Globe {
       this._globeMaterial.map          = frame.diffuse;
       this._globeMaterial.normalMap    = frame.normal;
       this._globeMaterial.roughnessMap = frame.roughness;
+      // Match the legend near the centre of the globe under the camera light.
+      // Lambertian diffuse reflectance includes a 1/pi factor.
+      const light = this._ambientLight.intensity + 0.7 * this._sunLight.intensity;
+      this._customUniforms.reliefGain.value = frame.mode !== 'surface'
+        ? Math.PI / (light * this._renderer.toneMappingExposure) : 0;
+      this._displayedMode = frame.mode;
+      this.onMapChange?.(this.mapMode, this._displayedMode);
       
       
       if (borderTex) {
         this._customUniforms.bordersMap.value = borderTex;
       }
       if (outlineTex) {
+        this._customUniforms.continentOutlineMap.value.dispose();
         this._customUniforms.continentOutlineMap.value = outlineTex;
       }
       if (idTex) {
+        this._customUniforms.continentIdMap.value.dispose();
         this._customUniforms.continentIdMap.value = idTex;
         if (idTex.image) {
             this._idCanvas.width = idTex.image.width;
@@ -701,7 +739,14 @@ export class Globe {
         }
       }
     } catch (err) {
+      if (ticket < this._appliedTicket) return;
       console.warn(`Globe textures load failed for frame ${index} (${snappedMa} Ma):`, err);
+      if (this._targetMa === snappedMa && this.mapMode !== this._displayedMode) {
+        this._appliedTicket = ++this._ticket;
+        this._cache.dispose(true);
+        this._cache.mode = this._displayedMode;
+        this.onMapChange?.(this.mapMode, this._displayedMode, true);
+      }
       if (this._targetMa === snappedMa && this._displayedMa !== snappedMa) {
         this._targetMa = this._displayedMa;
       }
@@ -711,25 +756,29 @@ export class Globe {
   async _loadAndApplyBorder(index, snappedMa, ticket) {
     try {
       const borderTex = await this._bordersCache.getBorder(index, snappedMa);
-      if (ticket < this._appliedTicket) return;
+      if (!borderTex || ticket < this._appliedTicket) return;
       this._customUniforms.bordersMap.value = borderTex;
     } catch (err) {
       console.warn(`Border texture load failed for frame ${index} (${snappedMa} Ma):`, err);
     }
   }
 
-  /**
-   * Toggle political borders overlay on/off.
-   * @returns {boolean} current enabled state
-   */
-  
   toggleContinents() {
-    this._showContinents = !this._showContinents;
+    return this.setContinentsEnabled(!this._showContinents);
+  }
+
+  setContinentsEnabled(enabled) {
+    this._showContinents = !!enabled;
     if (this._showContinents) {
       const currentMa = this._displayedMa !== null ? this._displayedMa : (this._targetMa !== null ? this._targetMa : 0);
       const { index, ma: snappedMa } = getFrameForMa(currentMa);
       this._loader.load(continentOutlinePath(index, snappedMa), tex => {
          tex.colorSpace = THREE.SRGBColorSpace;
+         if (!this._showContinents || snappedMa !== this._displayedMa) {
+           tex.dispose();
+           return;
+         }
+         this._customUniforms.continentOutlineMap.value.dispose();
          this._customUniforms.continentOutlineMap.value = tex;
       });
     }
@@ -811,25 +860,29 @@ export class Globe {
     this._globeMaterial.normalScale.set(scale, scale);
   }
 
-  reloadTextures() {
-    // Clear LRU caches fully
-    this._cache._map.forEach(entry => {
-      if (entry.diffuse) entry.diffuse.dispose();
-      if (entry.normal) entry.normal.dispose();
-      if (entry.roughness) entry.roughness.dispose();
-    });
-    this._cache._map.clear();
-    this._cache._pending.clear();
-    
-    this._bordersCache._map.forEach(tex => tex.dispose());
-    this._bordersCache._map.clear();
-    this._bordersCache._pending.clear();
+  get mapMode() {
+    return this._cache.mode;
+  }
+
+  setMapMode(mode) {
+    if (!Object.hasOwn(MAP_ROOTS, mode)) throw new RangeError('Unknown base map');
+    if (mode === this.mapMode) return;
+    this._cache.mode = mode;
+    this.onMapChange?.(mode, this._displayedMode);
+    return this.reloadTextures(false);
+  }
+
+  reloadTextures(qualityChanged = true) {
+    // Prevent any previous-tier or previous-mode fetch from applying to the new map.
+    this._appliedTicket = ++this._ticket;
+    this._cache.dispose(true);
+    if (qualityChanged) this._bordersCache.dispose();
 
     // Re-apply current frame to trigger fresh fetch
     if (this._targetMa !== null) {
       const currentMa = this._targetMa;
       this._targetMa = null; // Bypass early return in setMa
-      this.setMa(currentMa, 'direct');
+      return this.setMa(currentMa, 'direct');
     }
   }
 

@@ -671,7 +671,7 @@
     "climateData": {
       "o2Percent": 27.41,
       "co2Ppm": 1100,
-      "tempC": 8.09
+      "tempC": 21.46
     },
     "systemPromptContext": "The user is viewing the Cretaceous-Paleogene (K-Pg) Mass Extinction (~66 Ma) \u2014 the most famous mass extinction, ending the reign of non-avian dinosaurs. A 10-12 km asteroid struck the Yucatan Peninsula with the force of a billion nuclear bombs, triggering global wildfires, a 'nuclear winter' that blocked sunlight for years, and acid rain. Around 75% of species went extinct, including all non-avian dinosaurs, pterosaurs, mosasaurs, plesiosaurs, and ammonites. Mammals, birds (avian dinosaurs), crocodilians, and turtles survived. The Chicxulub crater (180 km diameter) is the preserved impact site. Simultaneously, the Deccan Traps in India were erupting, which may have stressed ecosystems beforehand."
   },
