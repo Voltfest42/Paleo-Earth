@@ -11,7 +11,7 @@
 ## Key Features
 
 - **Interactive 3D Paleoglobe (Three.js / WebGL):**
-  - Explore 109 background reconstructions from 0 to 540 Ma and the **Last Glacial Maximum** at 21 ka. Select **Ice age** beside the timeline to compare it with today. The [frame manifest](data/frames.json) controls their chronological order. See [the reconstruction notes](texture_generator/LGM.md) for sources and limitations.
+  - Explore 109 background reconstructions from 0 to 540 Ma and the **Last Glacial Maximum** at 21 ka. Click the displayed age and enter `21 ka` to visit the glacial maximum or `0` to return to today. The [frame manifest](data/frames.json) controls their chronological order. See [the reconstruction notes](texture_generator/LGM.md) for sources and limitations.
   - Toggle **Modern Political Borders** projected onto ancient continental plates to track where modern countries sat in deep time.
   - Toggle **Interactive Paleocontinents** with outline overlays and real-time hover identification for ancient and modern landmasses (*Pangaea, Gondwana, Laurasia, Laurussia, Laurentia, Baltica, Siberia, Indian Subcontinent*, and modern continents).
   - Diffuse and OpenGL normal maps use matching widths of 4096, 2048 and 1024 pixels on High, Medium and Low. Surface roughness widths are 2048, 1024 and 1024. The surface uses normal strength 2.0.

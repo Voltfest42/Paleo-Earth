@@ -2,7 +2,7 @@
 
 In **Deep time**, the numbered 21 ka event uses the reconstruction described below. The zoomed timelines have a separate [recent surface](RECENT_SURFACES.md) and [recent thematic maps](RECENT_MAPS.md) for the same date, using ETOPO and the dated ice reconstruction.
 
-Use **Ice age · 21 ka** beside the timeline to jump to 21,000 years ago. Click **Today** to compare the same view at 0 Ma. On Deep time, focus the slider at Today and press the left arrow once for the glacial maximum and again for 1 Ma. Playback runs continuously and can skip the exact 21 ka frame on coarser scales.
+Click the displayed age and enter `21 ka` to jump to 21,000 years ago. Enter `0` to return to today. On Deep time, focus the slider at Today and press the left arrow once for the glacial maximum and again for 1 Ma. Playback runs continuously and can skip the exact 21 ka frame on coarser scales.
 
 ## Rebuild locally
 
@@ -31,7 +31,7 @@ The builder stages 8192 × 4096 masters, eight masks and a provenance record in 
 
 The browser, builders and package validator read [frames.json](../data/frames.json) in increasing order of `ma` (millions of years before present). A positive, unique `index` is the permanent filename suffix. Inserting a new age keeps the old IDs intact. The sequence begins with IDs 1, 110 and 2 at 0, 0.021 and 5 Ma.
 
-- A background frame participates in nearest-age selection. An `event` has its own exact stop and leaves the surrounding background selection intact. `shortcut` supplies the button label. The optional `holdMs` setting adds a playback pause in milliseconds in both directions. Omit it for continuous playback.
+- A background frame participates in nearest-age selection. An `event` has its own exact stop and leaves the surrounding background selection intact. The optional `holdMs` setting adds a playback pause in milliseconds in both directions. Omit it for continuous playback.
 - Match the event ID and age in [keyframes.json](../data/keyframes.json), use `snapRadius: 0` and add a summary and wiki entry. The glacial entry uses `climateOverride: true` to retain its gauge data during reprocessing and `staticAudio: false` for on-demand speech.
 - `source` selects a reconstruction pipeline. The existing `paleodem` source requires matching working data. The `lgm` source is specific to 0.021 Ma. It assumes present-day plate positions (`plateMa: 0`) and copies modern political lines including coastlines from `borderSource: 1`. Picking IDs on exposed shelves extend from nearby modern land, preserving white unassigned regions. Continent outlines follow the new land mask.
 - For a new age between two PaleoDEMs, use the [GPlates candidate builder](RECONSTRUCTION.md) before considering changes to the manifest. The local comparison uses a private schedule and leaves the application unchanged.

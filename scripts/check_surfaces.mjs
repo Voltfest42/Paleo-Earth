@@ -386,7 +386,7 @@ assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
 gauges.updateGauges(data('climate')['0.021']);
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'190 ppm');
 
-// Exercise keyboard, shortcut, drag and playback with real slider handlers.
+// Exercise keyboard, direct age entry, drag and playback with real slider handlers.
 {
 const sliderElement = () => ({
   ...element(), style: {setProperty(k,v){this[k]=v}},
@@ -422,14 +422,18 @@ const timelineHost={...element(),dispatchEvent(e){ changes.push(e); this[e.type]
 const slider = new Slider(timelineHost, input, track,
                           maLabel, period, sliderElement(), data('keyframes'),ui.sliderPlayBtn);
 slider.setMa(0);
-const shortcut = controlsRow.children.find(el=>el.textContent.includes('21 ka'));
-shortcut.click();
+const noFrameShortcut = () => assert(!controlsRow.children.some(el=>el.className==='frame-shortcut'));
+noFrameShortcut();
+maLabel.click();
+ui.ageAmount.value='21 ka';
+ui.ageForm.submit({preventDefault(){}});
 assert.equal(slider.currentMa,.021);
 assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
 assert.equal(input.value,'0.021');
 assert.equal(maLabel.textContent,'21 ka');
 assert.equal(changes.at(-1).type,'keyframesettle');
-shortcut.click();
+noFrameShortcut();
+slider.reset();
 assert.equal(slider.activeKeyframe.id,'holocene');
 const arrow = key => input.keydown({key, preventDefault(){}});
 arrow('ArrowLeft');
@@ -587,6 +591,9 @@ for (const [i, scale] of SCALES.entries()) {
   for (const y of schedules.get(scale.stepYears) ?? []) assert(w.grid.includes(y/1e6));
   assert.equal(w.holds.length,0);
   assert(w.stops.includes(.021));
+  slider.setMa(.021,i);
+  noFrameShortcut();
+  assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
   assert(w.bands.every(b=> b.start>=w.min && b.end<=w.max && b.end>b.start));
   for (const age of w.stops) {
     assert.equal(nearestStop(age,w),age);
