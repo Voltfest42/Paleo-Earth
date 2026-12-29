@@ -11,7 +11,7 @@
 
 import { DEV_MODE, configureFrames, configureRecentFrames, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
 import { Globe    } from './globe.js?v=10';
-import { GaugeSet } from './gauges.js?v=3';
+import { GaugeSet } from './gauges.js?v=4';
 import { Slider   } from './slider.js?v=6';
 import { bindTimelineData } from './timeline.js';
 import { initSamsungCanvasFix } from './samsungFix.js?v=4';
@@ -448,15 +448,17 @@ async function main() {
   }
 
   // Load data
-  let keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles;
+  let keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles, recentGauges;
   try {
-    [keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles] = await Promise.all([
+    [keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles, recentGauges] = await Promise.all([
       loadJSON(new URL('../data/keyframes.json', import.meta.url)),
       loadJSON(new URL('../data/summaries.json', import.meta.url)),
       loadJSON('data/image-library.json').then(d => d.images || []),
       loadJSON(new URL('../data/climate.json', import.meta.url)).catch(() => null),
       loadJSON('data/keyframe-images.json').catch(() => ({})),
       loadJSON(new URL('../data/wiki.json', import.meta.url)).catch(() => ({})),
+      loadJSON(new URL('../data/recent-gauges.json', import.meta.url))
+        .catch(err => console.warn('Recent gauges unavailable, using exact readings', err)),
       loadJSON(new URL('../data/frames.json', import.meta.url)).then(configureFrames),
       loadJSON(new URL('../data/recent-frames.json', import.meta.url)).then(configureRecentFrames)
         .catch(err => console.warn('Recent surfaces unavailable, using the main schedule', err)),
@@ -607,7 +609,6 @@ async function main() {
   const initialSummary  = summaries[initialKeyframe.id];
   chat.setKeyframe(initialKeyframe, initialSummary);
   renderWiki(initialKeyframe.id);
-  gauges.setGaugesImmediate(initialKeyframe.climateData);
 
   // Slider
   const slider = new Slider(
@@ -630,7 +631,7 @@ async function main() {
   // ── Wire slider events ──────────────────────────────────────────────────
 
   bindTimelineData({
-    slider, globe, gauges, chat, keyframes, climateTimeline, gaugeContainer,
+    slider, globe, gauges, chat, keyframes, climateTimeline, recentGauges, gaugeContainer,
     container: document.getElementById('appContainer'),
     sources: document.getElementById('timeSources'),
     gaugeOptions: document.querySelectorAll('#gaugeOptions input')

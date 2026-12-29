@@ -27,7 +27,7 @@ const GAUGE_DEFS = [
     key:    'co2',
     label:  'CO₂',
     unit:   'ppm',
-    min:    -250,   // Sets floor so minimum CO2 (220 ppm) sits at ~10% of the dial
+    min:    -250,   // Keep glacial readings visible near the bottom of the dial
     max:    4850,   // Exact dataset maximum (4,850 ppm) fills the gauge to 100%
     format: v => v >= 1000 ? `${(v/1000).toFixed(1)}k` : `${Math.round(v)}`,
     colorStops: [
@@ -252,13 +252,14 @@ export class GaugeSet {
     barValueEl.textContent = `${value}${def.unit === 'ppm' ? ' ' : ''}${def.unit}`;
   }
 
-  /** Set all gauges immediately without animation (for instant page load) */
+  /** Apply the selected date immediately, including during fine time steps. */
   setGaugesImmediate(data) {
     this._missing = false;
     const map = { o2: data.o2Percent, co2: data.co2Ppm, temp: data.tempC };
     for (const [key, g] of Object.entries(this._gauges)) {
+      cancelAnimationFrame(g.rafId);
       g.current = g.target = map[key] ?? g.current;
-      this._renderGauge(key);
+      if (!g.wrap.hidden) this._renderGauge(key);
     }
   }
 }

@@ -64,7 +64,8 @@ def check_package(revision):
     names = set(texture_layout())
     names.update(f"{prefix}/js/{n}.js" for n in ("app","chat","config","gauges","globe","samsungFix","slider","timeline","tour","tts"))
     names.update((f"{prefix}/data/frames.json", f"{prefix}/data/summaries.json", f"{prefix}/data/wiki.json",
-                  f"{prefix}/data/recent-frames.json", f"{prefix}/data/keyframes.json", f"{prefix}/data/climate.json",
+                  f"{prefix}/data/recent-frames.json", f"{prefix}/data/recent-gauges.json",
+                  f"{prefix}/data/keyframes.json", f"{prefix}/data/climate.json",
                   f"{prefix}/data/topography.json", f"{prefix}/data/climate-maps.json", f"{prefix}/css/style.css",
                   f"{prefix}/images/map-types.jpg", "index.html"))
     require(names == set(manifest["files"]) == {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()},

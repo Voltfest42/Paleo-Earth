@@ -108,33 +108,87 @@ export function recentContext(ma) {
   return null;
 }
 
-export function bindTimelineData({slider, globe, gauges, chat, keyframes, climateTimeline,
-                                  container, sources, gaugeContainer, gaugeOptions}) {
-  // The selected age, displayed frame and available observations can differ.
+// Each variable has its own sample dates. Look up the selected year even
+// when the globe is still loading or is showing a nearby reconstruction.
+function interpolate(samples, year) {
+  let lo = 0, hi = samples.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid][0] <= year) lo = mid;
+    else hi = mid;
+  }
+  const [a, left] = samples[lo], [b, right] = samples[hi];
+  return left + (right - left) * ((year - a) / (b - a));
+}
+
+export function gaugeLookup(keyframes, climateTimeline, recentGauges) {
   const readings = new Map(keyframes.filter(k => k.climateData).map(k => [k.ma, k.climateData]));
   for (const [age, values] of Object.entries(climateTimeline ?? {})) readings.set(Number(age), values);
+  const end = SCALES[1].max;
+  const series = {};
+  if (climateTimeline && readings.has(0) && readings.has(end)
+      && recentGauges?.tempC?.length && recentGauges?.co2Ppm?.length) {
+    for (const key of ['o2Percent', 'co2Ppm', 'tempC']) {
+      const byYear = new Map(recentGauges[key]);
+      // Preserve whole Ma and the 21 ka event, including as interpolation endpoints.
+      for (const [ma, values] of readings) {
+        if (ma <= end) byYear.set(Math.round(ma * MILLION), values[key]);
+      }
+      series[key] = [...byYear].sort(([a], [b]) => a - b);
+    }
+  }
+  return ma => {
+    if (readings.has(ma) || !series.tempC || ma < 0 || ma > end) {
+      return { values: readings.get(ma), estimated: false };
+    }
+    const year = Math.round(ma * MILLION);
+    const values = {
+      o2Percent: interpolate(series.o2Percent, year),
+      co2Ppm: interpolate(series.co2Ppm, year),
+      tempC: interpolate(series.tempC, year)
+    };
+    return { values, estimated: true };
+  };
+}
+
+export function bindTimelineData({slider, globe, gauges, chat, keyframes, climateTimeline, recentGauges,
+                                  container, sources, gaugeContainer, gaugeOptions}) {
+  const lookup = gaugeLookup(keyframes, climateTimeline, recentGauges);
+  let reading;
+  function updateReading(ma) {
+    reading = lookup(ma);
+    // Keep fine steps in sync with the selection during scrubbing and playback.
+    if (reading.values && ma <= SCALES[1].max) gauges.setGaugesImmediate(reading.values);
+    else gauges.updateGauges(reading.values);
+  }
 
   function updateSources() {
     const ma = slider.currentMa;
     const details = [];
+    const notes = [];
     if (globe.estimatedFrame) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
+      notes.push('Beyond 120 ka, younger maps with similar conditions stand in for ice and climate. Coastlines use dated sea levels and modern bedrock.');
     } else if (globe.displayedMa != null && globe.displayedMa !== ma) {
       details.push('Globe · ' + ageLabel(globe.displayedMa));
+      notes.push('The globe shows a different date from the selection.');
     }
-    if (!readings.has(ma) && !gaugeContainer.hidden) {
-      details.push('No gauge data');
+    if (!gaugeContainer.hidden) {
+      if (!reading.values) details.push('No gauge data');
+      else if (reading.estimated) {
+        details.push('Gauge estimates');
+        notes.push('Gauges estimate the selected date. Oxygen varies on a coarse curve. CO₂ uses ice cores through 800 ka and temperature uses map reconstructions through 2.58 Ma. Older estimates interpolate between widely spaced values.');
+      }
     }
     sources.textContent = details.join('  /  ');
-    sources.title = globe.estimatedFrame
-      ? 'Beyond 120 ka, younger maps with similar conditions stand in for ice and climate. Coastlines use dated sea levels and modern bedrock.'
-      : details.length ? 'The globe uses dated reconstructions. Gauges show only readings for the selected date.' : '';
+    sources.title = notes.join(' ');
   }
+  updateReading(slider.currentMa);
   globe.onFrameChange = updateSources;
   container.addEventListener('machange', e => {
     const { ma, source, direction } = e.detail;
+    updateReading(ma);
     globe.setMa(ma, source, SCALES[slider.scaleIndex].stepYears, direction);
-    gauges.updateGauges(readings.get(ma));
     chat.setSelectedAge(ma);
     updateSources();
   });

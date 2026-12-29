@@ -1,6 +1,6 @@
 [
   {"index": 1, "ma": 0, "source": "paleodem"},
-  {"index": 110, "ma": 0.021, "source": "lgm", "event": "last_glacial_maximum", "holdMs": 1800, "shortcut": "Ice age", "plateMa": 0, "borderSource": 1},
+  {"index": 110, "ma": 0.021, "source": "lgm", "event": "last_glacial_maximum", "shortcut": "Ice age", "plateMa": 0, "borderSource": 1},
   {"index": 2, "ma": 5, "source": "paleodem"},
   {"index": 3, "ma": 10, "source": "paleodem"},
   {"index": 4, "ma": 15, "source": "paleodem"},

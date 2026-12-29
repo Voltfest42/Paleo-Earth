@@ -44,7 +44,8 @@ def build():
     print(f"Verified {len(hashes)} textures across the surface, thematic maps, borders and continents", flush=True)
 
     files = [*sorted((ROOT / "js").glob("*.js")), ROOT / "data/frames.json", ROOT / "data/summaries.json",
-             ROOT / "data/recent-frames.json", ROOT / "data/wiki.json", ROOT / "data/climate.json", ROOT / "data/keyframes.json",
+             ROOT / "data/recent-frames.json", ROOT / "data/recent-gauges.json", ROOT / "data/wiki.json",
+             ROOT / "data/climate.json", ROOT / "data/keyframes.json",
              ROOT / "data/topography.json", ROOT / "data/climate-maps.json", ROOT / "images/map-types.jpg", ROOT / "style.css"]
     index = (ROOT / "index.html").read_bytes()
     meta = {p.relative_to(ROOT).as_posix(): digest(p) for p in files}

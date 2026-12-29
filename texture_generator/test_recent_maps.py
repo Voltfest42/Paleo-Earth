@@ -7,10 +7,42 @@ from unittest import TestCase, skipUnless
 import numpy as np
 
 from build_recent_maps import check_inputs
+from build_recent_gauges import CO2, carbon_dioxide, global_mean
 import climate_maps
 import recent
 from recent_climate import global_weight, land_field
 from recent_schedule import DIRECT_END, MANIFEST, map_years, recent_years, schedule
+
+
+class GaugeTests(TestCase):
+    def test_area_weight_and_mixed_coast(self):
+        land = np.full((3, 2), 20.)
+        ocean = np.zeros_like(land)
+        mask = np.zeros((6, 4), dtype=np.uint8)
+        # Equatorial row covers half the globe, and half its pixels are land.
+        mask[2:4, ::2] = 255
+        self.assertAlmostEqual(global_mean(land, ocean, mask), 5, delta=.03)
+        mask[:2] = 255
+        self.assertAlmostEqual(global_mean(land, ocean, mask), 10, delta=.03)
+
+    def test_gas_age_interpolation_and_coverage(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ice.txt"
+            columns = "# Metadata\nage_gas_calBP co2_ppm co2_1s_ppm\n"
+            path.write_text(columns + "-5 310 1\n205 268 1\n800000 200 1\n")
+            samples = dict(carbon_dioxide(path))
+            self.assertNotIn(0, samples)
+            self.assertEqual(samples[100], 289)
+            self.assertEqual(samples[800000], 200)
+            for rows in ("0 310 1\n799999 200 1\n", "0 310 1\n0 280 1\n800000 200 1\n"):
+                path.write_text(columns + rows)
+                with self.assertRaises(ValueError):
+                    carbon_dioxide(path)
+
+    @skipUnless(CO2.is_file(), "Offline NOAA composite unavailable")
+    def test_ice_core_samples(self):
+        gauges = json.loads(MANIFEST.with_name("recent-gauges.json").read_bytes())
+        self.assertEqual(carbon_dioxide(CO2), gauges["co2Ppm"])
 
 
 class SamplingTests(TestCase):

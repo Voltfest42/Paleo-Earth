@@ -365,7 +365,7 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=12"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 
 
   
@@ -482,6 +482,9 @@
           <details class="credit-group">
             <summary>Global climate gauges</summary>
             <ul class="credits-list">
+              <li><strong>Gauge estimates</strong> — The gauges follow the selected date, even when the map shows a nearby year. Paleo Earth interpolates between samples and keeps its existing values at whole millions of years and 21 ka. Oxygen has only these widely spaced reference values. It cannot resolve changes within individual ice ages.</li>
+              <li><strong>Recent temperature</strong> — Through 2.58 Ma, the gauge uses area-weighted changes in the temperature maps, scaled to the existing estimates for today and 21 ka. Beyond 120 ka the maps use younger climates with similar conditions. Older than 2.58 Ma, the gauge returns to the broad global curve.</li>
+              <li><strong>Recent CO₂</strong> — Through 800 ka, the gauge uses the Antarctic ice-core composite by <a href="https://doi.org/10.1002/2014GL061957" target="_blank" rel="noopener noreferrer">Bereiter et al. (2015)</a>, archived by <a href="https://www.ncei.noaa.gov/access/paleo-search/study/17975" target="_blank" rel="noopener noreferrer">NOAA NCEI</a> (<a href="https://doi.org/10.25921/n8y4-bp27" target="_blank" rel="noopener noreferrer">dataset</a>, accessed 29 December 2026). Older estimates use the broad CO₂ curve.</li>
               <li><strong>Oxygen</strong> — The <a href="https://github.com/bjwmills/AREPS_2023_O2_estimate" target="_blank" rel="noopener noreferrer">Mills et al. (2023) dataset</a> supplies the central oxygen curve from <a href="https://doi.org/10.1146/annurev-earth-032320-095425" target="_blank" rel="noopener noreferrer">figure 6</a>.</li>
               <li><strong>Temperature</strong> — The global curve uses area-weighted means of Scotese’s gridded surface temperatures. The 21 ka estimate uses the adapted PMIP4 temperature field.</li>
               <li><strong>Carbon dioxide</strong> — Paleo Earth interpolates selected values informed by the <a href="https://doi.org/10.1126/science.adi5177" target="_blank" rel="noopener noreferrer">CenCO₂PIP Consortium (2023)</a>, <a href="https://doi.org/10.1038/ncomms14845" target="_blank" rel="noopener noreferrer">Foster et al. (2017)</a>, Berner’s GEOCARB III and the COPSE model. At 21 ka, CO₂ follows the <a href="https://pmip4.lsce.ipsl.fr/doku.php/exp_design:lgm" target="_blank" rel="noopener noreferrer">PMIP4 experiment setting</a> of 190 ppm and oxygen is an illustrative 20.9%.</li>

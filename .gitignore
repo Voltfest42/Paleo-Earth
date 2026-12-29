@@ -26,6 +26,8 @@ Thumbs.db
 .idea/
 *.swp
 
+# Local session guides reference the untracked docs/ folder.
+/AGENTS.md
 GEMINI.md
 spinops_url_temp.txt
 spinops_deduped.txt

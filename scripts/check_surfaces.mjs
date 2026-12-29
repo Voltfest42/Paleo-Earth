@@ -444,7 +444,11 @@ input.input();
 input.change();
 assert.equal(slider.currentMa,3);
 assert.equal(changes.at(-1).detail.ma,3);
+const {ageFromText, timeWindow, SCALES, bindTimelineData, recentContext, gaugeLookup} = deps['./timeline.js'].namespace;
 slider.reset();
+// Exercise the optional pause using a test-only schedule.
+const withHold = frames.map(f => f.ma === .021 ? {...f, holdMs:1800} : f);
+slider._range = timeWindow(SCALES[0], withHold);
 slider.play();
 const startTime = slider._lastPlayTimestamp;
 tick(startTime+50);
@@ -458,12 +462,12 @@ assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
 tick(startTime+1900);
 assert.equal(slider.currentMa,1);
 slider.pause();
+slider._range = timeWindow(SCALES[0]);
 slider.setMa(540);
 slider.play();
 tick(slider._lastPlayTimestamp+500);
-assert.equal(slider.currentMa,.021);
+assert.equal(slider.currentMa,11);
 slider.pause();
-const {ageFromText, timeWindow, SCALES, bindTimelineData, recentContext} = deps['./timeline.js'].namespace;
 for (const [age, context] of [[.0117,'holocene'],[.0118,'late_pleistocene'],[.129,'late_pleistocene'],
                               [.13,'mid_pleistocene'],[.774,'mid_pleistocene'],[1,'early_quaternary']]) {
   assert.equal(recentContext(age),context);
@@ -471,6 +475,37 @@ for (const [age, context] of [[.0117,'holocene'],[.0118,'late_pleistocene'],[.12
 }
 assert.equal(data('climate')['1'].co2Ppm,220);
 assert(!data('keyframes').find(k=>k.id==='mid_pleistocene').climateData);
+const recentGauges = data('recent-gauges');
+assert(app.includes("new URL('../data/recent-gauges.json', import.meta.url)"));
+assert.deepEqual(recentGauges.tempC.map(([year])=>year), recent.climateBP);
+for (const samples of Object.values(recentGauges)) {
+  assert(samples.every(([year,val],i)=>Number.isInteger(year) && Number.isFinite(val)
+    && (!i || samples[i-1][0]<year)));
+}
+const climate = data('climate');
+const lookup = gaugeLookup(data('keyframes'),climate,recentGauges);
+for (const [ma,values] of Object.entries(climate)) {
+  assert.equal(lookup(+ma).values,values);
+  assert.equal(lookup(+ma).estimated,false);
+}
+for (const scale of SCALES.slice(1)) {
+  for (const ma of timeWindow(scale).stops) {
+    const {values,estimated} = lookup(ma);
+    assert.equal(estimated,!Object.hasOwn(climate,String(ma)));
+    assert(values.o2Percent>20 && values.o2Percent<23, 'O2 at '+ma);
+    assert(values.co2Ppm>150 && values.co2Ppm<=420, 'CO2 at '+ma);
+    assert(values.tempC>8 && values.tempC<17, 'Temperature at '+ma);
+  }
+}
+assert.equal(Math.round(lookup(.0001).values.co2Ppm),284);
+assert.equal(lookup(.045).values.tempC.toFixed(2),'11.49');
+assert.equal(lookup(.5).values.co2Ppm,230.7);
+assert.equal(lookup(.9).values.co2Ppm,209.8);
+assert.equal(lookup(2.58).values.tempC,14.44);
+assert.equal(lookup(3.5).values.tempC,(climate[3].tempC+climate[4].tempC)/2);
+assert.equal(lookup(5.001).values,undefined);
+assert.equal(gaugeLookup([],climate,null)(.045).values,undefined);
+assert.equal(gaugeLookup(data('keyframes'),null,recentGauges)(.021).values.co2Ppm,190);
 assert.equal(ageFromText('14,500','years'),.0145);
 assert.equal(ageFromText('14,5','ka'),.0145);
 assert.equal(ageFromText('0.021 Ma','ka'),.021);
@@ -550,7 +585,7 @@ for (const [i, scale] of SCALES.entries()) {
   const extra = recent.yearsBP.filter(y => y%100 !== 0).length;
   assert.equal(w.grid.length,[541,502,501,1001+extra][i]);
   for (const y of schedules.get(scale.stepYears) ?? []) assert(w.grid.includes(y/1e6));
-  assert.equal(w.holds.length,1);
+  assert.equal(w.holds.length,0);
   assert(w.stops.includes(.021));
   assert(w.bands.every(b=> b.start>=w.min && b.end<=w.max && b.end>b.start));
   for (const age of w.stops) {
@@ -564,11 +599,10 @@ for (const [i, scale] of SCALES.entries()) {
     button.click();
     assert.equal(slider.currentMa,direction===1 ? w.min : w.max);
     const t=slider._lastPlayTimestamp;
-    tick(t+25000);
-    assert.equal(slider.currentMa,.021);
-    tick(t+26799);
-    assert.equal(slider.currentMa,.021);
-    tick(t+55000);
+    // Both directions cross 21 ka on the normal 24-second schedule.
+    tick(t+12000);
+    assert.equal(slider.currentMa,nearestStop((w.min+w.max)/2,w));
+    tick(t+24001);
     assert.equal(slider.currentMa,end);
     assert.equal(slider._isPlaying,false);
     assert.equal(changes.at(-1).type,'keyframesettle');
@@ -581,7 +615,7 @@ const gaugeOption = {...element(), value:'co2'};
 const sources = element(), chat = {setSelectedAge(ma) { this.age=ma; }};
 for (const key of gaugeKeys) gauges.setVisible(key,false);
 await globe.setMa(0);
-bindTimelineData({slider,globe,gauges,chat,keyframes:data('keyframes'),climateTimeline:data('climate'),
+bindTimelineData({slider,globe,gauges,chat,keyframes:data('keyframes'),climateTimeline:climate,recentGauges,
   container:timelineHost,sources,gaugeContainer:container,gaugeOptions:[gaugeOption]});
 slider.setMa(.045,3);
 assert.equal(chat.age,.045);
@@ -591,8 +625,12 @@ assert.equal(globe.displayedMa,.046);
 assert.equal(sources.textContent,'Globe · 46 ka');
 gaugeOption.checked = true;
 gaugeOption.change();
-assert(sources.textContent.includes('No gauge data'));
-assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
+assert(sources.textContent.includes('Gauge estimates'));
+assert.equal(gauges._gauges.co2.valueEl.textContent,'211');
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'211 ppm');
+for (const key of ['o2','temp']) gauges.setVisible(key,true);
+assert.equal(gauges._gauges.o2.valueEl.textContent,'20.9');
+assert.equal(gauges._gauges.temp.barValueEl.textContent,'11.5°C');
 slider.setMa(.021);
 assert(sources.textContent.includes('Globe · 46 ka'));
 await new Promise(r=>setImmediate(r));
@@ -605,14 +643,19 @@ assert.equal(globe.displayedMa,.021);
 assert(sources.textContent.includes('Globe · 21 ka'));
 assert(mat.map.url.endsWith('_21000bp.jpg'));
 assert.equal(chat.age,.0211);
-assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
+assert.equal(gauges._gauges.co2.valueEl.textContent,'189');
+assert(sources.textContent.includes('Gauge estimates'));
 slider.setScale(0);
 await flush();
 assert.equal(slider.currentMa,.0211);
 assert.equal(globe.displayedMa,0);
 assert.equal(mat.map.url,c.diffusePath(1,0));
+assert.equal(gauges._gauges.co2.valueEl.textContent,'189');
+slider.setMa(ageFromText('21,123','years'),3);
+assert.equal(gauges._gauges.co2.target,lookup(.021123).values.co2Ppm);
 slider.setMa(0,3);
 await flush();
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'420 ppm');
 assert(mat.map.url.endsWith('_00000bp.jpg'));
 slider.setMa(.00125);
 await flush();
@@ -670,6 +713,16 @@ assert.equal(globe.displayedMa,5);
 assert(!sources.textContent.includes('Estimated'));
 slider.setMa(1,1);
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'220 ppm');
+slider.setMa(5.001,0);
+assert(sources.textContent.includes('No gauge data'));
+for (const key of gaugeKeys) assert.equal(gauges._gauges[key].valueEl.textContent,'—');
+slider.setMa(.045,3);
+await flush();
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'211 ppm');
+for (const key of ['o2','temp']) gauges.setVisible(key,false);
+gaugeOption.checked = false;
+gaugeOption.change();
+assert(!sources.textContent.includes('Gauge estimates'));
 }
 await flush();
 const recentLoads = () => [...requested].filter(x=>x.includes('/recent/'));
