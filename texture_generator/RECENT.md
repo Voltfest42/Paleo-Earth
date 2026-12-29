@@ -1,6 +1,6 @@
 # Recent ice, coastlines and climate
 
-The [surface review](RECENT_SURFACES.md) uses these fields to generate diffuse, normal and roughness maps.
+The [surface review](RECENT_SURFACES.md) uses these fields to generate diffuse, normal and roughness maps. The [recent thematic maps](RECENT_MAPS.md) reuse the terrain and coastline masks and sample the annual climate fields directly.
 
 The first stage of recent-past reconstruction builds the geographic masks and annual climate fields needed for surface painting. All ages here are **integer years before present**. For example, 21,000 BP corresponds to 0.021 Ma on the main timeline.
 

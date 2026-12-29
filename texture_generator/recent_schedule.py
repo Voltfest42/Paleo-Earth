@@ -1,4 +1,4 @@
-"""Pleistocene surface dates. Print the reproducible manifest with this script."""
+"""Quaternary map dates. Print the reproducible manifest with this script."""
 import json
 from pathlib import Path
 
@@ -24,6 +24,22 @@ def recent_years(path=MANIFEST):
             or any(y > 500000 and y not in coarse for y in years)):
         raise ValueError("Incomplete or unreachable Pleistocene surface dates")
     return years
+
+
+def map_years(path=MANIFEST):
+    """Map snapshots use the existing surface IDs, masks and outlines."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    surface = set(recent_years(path))
+    coarse = set(data["coarseBP"])
+    result = {}
+    for mode in ("topography", "temperature", "rainfall"):
+        dates = data["topographyBP" if mode == "topography" else "climateBP"]
+        if (any(type(y) is not int for y in dates) or sorted(set(dates)) != dates
+                or not coarse.issubset(dates) or not surface.issuperset(dates)
+                or any(y > DIRECT_END and y not in dates for y in surface)):
+            raise ValueError(f"Invalid recent {mode} dates")
+        result[mode] = dates
+    return result
 
 
 def schedule(native):
@@ -56,8 +72,15 @@ def schedule(native):
     far = select(500, 1000, 50) + select(1000, 2000, 50) + select(2000, MAX_YEAR//1000, 50)
     # Keep the Last Glacial Maximum instead of the 20 ka tick.
     coarse = [0, 10, 21, *range(30, 121, 10), *select(120, 500, 40), *far]
-    return {"yearsBP": [*native, *(t*1000 for t in sorted(mid)+far)],
-            "coarseBP": [t*1000 for t in coarse]}
+    older = [t*1000 for t in sorted(mid)+far]
+    # Keep half-millennium terrain steps when sea level changed by at
+    # least five metres over the enclosing millennium. Climate has no
+    # sub-millennial grids. All three views share the older analogues.
+    terrain = [t for t in native if t % 1000 == 0 or
+               (t % 1000 == 500 and abs(sea[t//1000+1]-sea[t//1000]) >= 5)]
+    climate = [*range(0, 22000, 1000), *range(22000, DIRECT_END+1, 2000)]
+    return {"yearsBP": [*native, *older], "coarseBP": [t*1000 for t in coarse],
+            "topographyBP": terrain+older, "climateBP": climate+older}
 
 
 if __name__ == "__main__":

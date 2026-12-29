@@ -97,8 +97,13 @@ assert.throws(()=>c.configureRecentFrames({...recent,yearsBP:recent.yearsBP.filt
 assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.filter(y=>y!==500000)}));
 assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.map(y=>y===140000?135000:y)}));
 assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.slice(0,-1)}));
+assert.throws(()=>c.configureRecentFrames({...recent,topographyBP:undefined}));
+assert.throws(()=>c.configureRecentFrames({...recent,climateBP:recent.climateBP.filter(y=>y!==21000)}));
+assert.throws(()=>c.configureRecentFrames({...recent,topographyBP:[0,333,...recent.topographyBP.slice(1)]}));
 c.configureRecentFrames(recent);
 assert.equal(recent.yearsBP.length,230);
+assert.equal(recent.topographyBP.length,196);
+assert.equal(recent.climateBP.length,181);
 const schedules = new Map([
   [10000,recent.coarseBP],
   [1000,recent.yearsBP.filter(y=>y<=500000 && y%1000===0)],
@@ -107,36 +112,38 @@ const schedules = new Map([
 assert.deepEqual([...schedules.values()].map(s=>s.length),[93,121,111]);
 assert.deepEqual(recent.coarseBP.slice(0,11),[0,10000,21000,30000,40000,50000,60000,70000,80000,90000,100000]);
 assert.deepEqual(schedules.get(1000).filter(y=>y>120000 && y%10000!==0),[125000,245000,275000,335000,415000,425000]);
-for (const [step,years] of schedules) {
+const mapSchedules = new Map([['surface',schedules]]);
+for (const mode of modes) {
+  const dates = mode==='topography' ? recent.topographyBP : recent.climateBP;
+  const subset = new Map([...schedules].map(([step,years])=>[step,years.filter(y=>dates.includes(y))]));
+  assert.deepEqual([...subset.values()].map(s=>s.length),mode==='topography'?[93,121,77]:[93,116,62]);
+  assert.deepEqual([...new Set([...subset.values()].flat())].sort((a,b)=>a-b),dates);
+  mapSchedules.set(mode,subset);
+}
+for (const [mode,series] of mapSchedules) for (const [step,years] of series) {
   for (const [i,year] of years.entries()) {
     const ma=year/1e6;
     for (const forward of [false,true]) {
-      const {frame,next}=c.texturePlan(ma,'surface',step,forward);
+      const {frame,next}=c.texturePlan(ma,mode,step,forward);
       assert.equal(frame.year,year);
       assert.equal(frame.estimated,year>120000);
       assert.equal(next?.year,years[i+(forward?1:-1)]);
     }
     if (i) {
       const mid=(year+years[i-1])/2;
-      assert.equal(c.texturePlan((mid-1)/1e6,'surface',step,true).frame.year,years[i-1]);
-      assert.equal(c.texturePlan(mid/1e6,'surface',step,true).frame.year,year);
+      assert.equal(c.texturePlan((mid-1)/1e6,mode,step,true).frame.year,years[i-1]);
+      assert.equal(c.texturePlan(mid/1e6,mode,step,true).frame.year,year);
     }
   }
-  for (const mode of modes) {
-    for (const year of recent.yearsBP) {
-      const {frame,next}=c.texturePlan(year/1e6,mode,step,true);
-      assert.equal(frame.index,c.getFrameForMa(year/1e6).index);
-      assert.equal(next?.year,undefined);
-    }
-  }
-  assert.equal(c.texturePlan(.026001,'surface',step,true).frame.year,step===10000 ? 30000 : 26000);
-  assert.equal(c.texturePlan(.1,'surface',step,true).frame.index,'100000bp');
-  assert.equal(c.texturePlan(.1,'surface',step,true).next?.year,years[years.indexOf(100000)+1]);
+  assert.equal(c.texturePlan(.026001,mode,step,true).frame.year,step===10000 ? 30000 : 26000);
+  assert.equal(c.texturePlan(.1,mode,step,true).frame.index,'100000bp');
+  assert.equal(c.texturePlan(.1,mode,step,true).next?.year,years[years.indexOf(100000)+1]);
   const beyond=(years.at(-1)+1)/1e6;
-  assert.equal(c.texturePlan(beyond,'surface',step,true).frame.index,c.getFrameForMa(beyond).index);
+  assert.equal(c.texturePlan(beyond,mode,step,true).frame.index,c.getFrameForMa(beyond).index);
 }
-for (const year of recent.yearsBP) {
-  const {frame,next}=c.texturePlan(year/1e6,'surface',1e6,true);
+for (const mode of mapSchedules.keys()) for (const year of recent.yearsBP) {
+  const {frame,next}=c.texturePlan(year/1e6,mode,1e6,true);
+  assert.equal(frame.index,c.getFrameForMa(year/1e6).index);
   assert.equal(frame.year,undefined);
   assert.equal(next?.year,undefined);
 }
@@ -628,7 +635,7 @@ assert.equal(slider.currentMa,.1);
 slider.setMa(.101,2);
 await flush();
 assert.equal(globe.displayedMa,.102);
-assert.equal(globe.estimatedSurface,false);
+assert.equal(globe.estimatedFrame,false);
 slider.setMa(.125,2);
 await flush();
 assert.equal(globe.displayedMa,.125);
@@ -647,8 +654,14 @@ await flush();
 assert(mat.map.url.endsWith('_2580000bp.jpg'));
 assert(sources.textContent.includes('Estimated globe · 2.58 Ma'));
 await globe.setMapMode('temperature');
-assert.equal(globe.displayedMa,5);
-assert(!sources.textContent.includes('Estimated'));
+assert.equal(globe.displayedMa,2.58);
+assert(sources.textContent.includes('Estimated'));
+assert(parts['.map-scales'].children[0].textContent.includes('younger'));
+slider.setMa(.021,1);
+await flush();
+assert(parts['.map-scales'].children[0].textContent.includes('Beyer'));
+slider.setMa(2.58,1);
+await flush();
 await globe.setMapMode('surface');
 assert.equal(globe.displayedMa,2.58);
 slider.setMa(2.59,1);
@@ -717,11 +730,19 @@ await globe.setMa(.0024,'direct',100);
 for (const mode of modes) {
   requested.clear();
   await globe.setMapMode(mode);
-  assert.equal(globe.displayedMa,0);
+  assert.equal(globe.displayedMa,.002);
+  assert.equal(globe._selectedMa,.0024);
+  assert(parts['.map-scales'].children[0].textContent.includes(mode==='topography'?'grounded ice':'Beyer'));
   await globe.setMa(.021,'direct',100);
   assert.equal(globe.displayedMa,.021);
+  assert(mat.map.url.endsWith('_21000bp.jpg'));
   await globe.setMa(.0024,'direct',100);
-  assert.deepEqual(recentLoads(),[]);
+  assert(!recentLoads().some(url=>url.includes('/surface/')));
+  await globe.setMa(.0024,'direct',1e6);
+  assert.equal(globe.displayedMa,0);
+  assert(mat.map.url.endsWith('_1.jpg'));
+  assert.equal(parts['.map-scales'].children.length,mode==='topography'?4:5);
+  await globe.setMa(.0024,'direct',100);
   await globe.setMapMode('surface');
   assert.equal(globe.displayedMa,.0025);
 }
@@ -750,8 +771,9 @@ assert.equal(warnings.length,2);
 // of the path builder used by the app.
 for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
   c.setTextureQuality(q);
-  for (const [step,years] of schedules) {
+  for (const [mode,series] of mapSchedules) for (const [step,years] of series) {
     await globe.setMa(0,'direct',1e6);
+    await globe.setMapMode(mode);
     await globe.reloadTextures();
     requested.clear();
     for (const year of years) {
@@ -759,7 +781,11 @@ for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
       await globe.setMa(age,'play',step,1);
       assert.equal(globe.displayedMa,age);
       for (const [texture,name,k] of [[mat.map,'diffuse',s],[mat.normalMap,'normal',s],[mat.roughnessMap,'roughness',r]]) {
-        assert.equal(texture.url,`textures/surface/recent/${q}/earth_${name}_${k}k_${suffix}.jpg`);
+        if (mode!=='surface' && name!=='diffuse') {
+          assert.equal(texture,null);
+          continue;
+        }
+        assert.equal(texture.url,`textures/${mode}/recent/${q}/earth_${name}_${k}k_${suffix}.jpg`);
         assert(!texture.disposed);
       }
       const u=globe._customUniforms;
@@ -769,8 +795,8 @@ for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
       assert(globe._cache._map.size<=c.TEXTURE_CACHE_SIZE);
     }
     assert.deepEqual(diffuseAges(),years);
-    assert.equal(recentLoads().length,5*years.length);
+    assert.equal(recentLoads().length,(mode==='surface'?5:3)*years.length);
   }
 }
 assert.equal(warnings.length,2);
-console.log('Verified',count,'main frames and',recent.yearsBP.length,'recent surfaces across three tiers, four time scales, playback, layers and gauges.');
+console.log('Verified',count,'main frames and recent maps across four map types, three tiers, four time scales, playback, layers and gauges.');

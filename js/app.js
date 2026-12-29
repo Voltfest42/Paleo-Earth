@@ -96,6 +96,7 @@ function initBaseMaps(globe) {
   const notice = document.getElementById('mapNotice');
   const palettes = new Map();
   let current = 'surface';
+  let context = 'main';
   let noticeTimer;
 
   function addScale(label, stops, column) {
@@ -114,8 +115,9 @@ function initBaseMaps(globe) {
     scales.append(heading, ramp);
   }
 
-  async function drawKey(mode) {
+  async function drawKey(mode, source) {
     current = mode;
+    context = source;
     legend.hidden = mode === 'surface';
     if (legend.hidden) return;
     title.textContent = 'Map key';
@@ -128,11 +130,17 @@ function initBaseMaps(globe) {
     }
     try {
       const data = await palettes.get(name);
-      if (mode !== current) return;
+      if (mode !== current || source !== context) return;
       scales.replaceChildren();
       if (relief) {
         title.textContent = 'Topography';
         unit.textContent = 'Metres';
+        if (source !== 'main') {
+          const note = document.createElement('p');
+          note.textContent = 'Heights include grounded ice. Depths use the sea level at this date.';
+          if (source === 'analogue') note.textContent += ' Ice is estimated from younger reconstructions.';
+          scales.append(note);
+        }
         addScale('Land elevation', data.land, 1);
         addScale('Ocean depth', data.ocean, 1);
       } else {
@@ -141,6 +149,12 @@ function initBaseMaps(globe) {
         unit.textContent = palette.unit;
         const note = document.createElement('p');
         note.textContent = palette.note;
+        if (source !== 'main') {
+          note.textContent += source === 'analogue'
+            ? '. Land uses younger climate maps with similar conditions.'
+            : '. Land uses Beyer et al. climate grids.';
+          note.textContent += ' Oceans, ice and gaps use modern and glacial estimates.';
+        }
         scales.append(note);
         addScale('Land', palette.stops, 1);
         addScale('Ocean', palette.stops, 2);
@@ -165,7 +179,8 @@ function initBaseMaps(globe) {
   globe.onMapChange = (mode, displayed, failed) => {
     syncSelection(mode, displayed);
     // Keep the key for the visible texture while the next one is loading.
-    if (current !== displayed) drawKey(displayed);
+    const source = !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent';
+    if (current !== displayed || source !== context) drawKey(displayed, source);
     if (failed) {
       notice.textContent = 'Map unavailable. Try again.';
       notice.hidden = false;

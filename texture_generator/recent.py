@@ -564,7 +564,8 @@ class Reconstruction:
                                     north_american_m_sle=west, model_sea_level_fall_m=fall)
         return info
 
-    def at(self, age):
+    def geography(self, age):
+        """Signed elevation with grounded ice, total ice extent and ice height."""
         if type(age) is not int or not 0 <= age <= MAX_YEAR:
             raise ValueError(f"Age must be an integer from 0 to {MAX_YEAR} years BP")
         if self.ice_source == "beyer":
@@ -577,6 +578,10 @@ class Reconstruction:
         z[fixed] = self.bed[fixed]
         # Preserve the generator's positive-land convention for dry basins.
         z[fixed & self.project_land] = 1.
+        return z, cap, ice_height
+
+    def at(self, age):
+        z, cap, ice_height = self.geography(age)
         land = z > 0
         temp, rain, observed = self.climate.at(analogue_dates(age)[0])
         modern_ice = (self.regional.modern if self.ice_source == "beyer" else

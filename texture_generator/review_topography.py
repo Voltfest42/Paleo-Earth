@@ -12,6 +12,8 @@ from reference_data import HERE
 
 ROOT = HERE.parent
 SAMPLES = (0, .021, 10, 20, 30, 65, 100, 150, 250, 305, 445, 540)
+RECENT_BP = (0, 6000, 12000, 15000, 18000, 21000, 40000, 64000, 120000,
+             125000, 140000, 630000, 1460000, 2580000)
 
 
 def candidate_schedule(folders, references=()):
@@ -52,9 +54,18 @@ def basin_key():
             '<p>Land is relative to global sea level. Water depth is measured from the local surface.</p></div>')
 
 
-def build(target, initial=0, *, candidate=None, series=(), references=()):
+def build(target, initial=0, *, candidate=None, series=(), references=(), recent=False):
     ages, rows, roots = SAMPLES, list(FRAMES.values()), {}
     links, events = {}, {}
+    manifest = None
+    if recent:
+        from recent_schedule import MANIFEST, map_years
+        if candidate or series or references or any(set(RECENT_BP) - set(v) for v in map_years().values()):
+            raise ValueError("The Quaternary comparison needs shared recent dates")
+        manifest = json.loads(MANIFEST.read_bytes())
+        ages = [y / 1e6 for y in RECENT_BP]
+        if initial not in ages:
+            raise ValueError("Choose a recent sample for the initial age")
     if candidate or series:
         from build_reconstruction import candidate_path
         ages, rows, roots, events = candidate_schedule([candidate] if candidate else series, references)
@@ -67,6 +78,9 @@ def build(target, initial=0, *, candidate=None, series=(), references=()):
                 links[age] = quote(Path(os.path.relpath(path, target.parent)).as_posix())
     tier, size = ("high", 4) if candidate else ("medium", 2)
     ids = {row["ma"]: row["index"] for row in rows if row["ma"] in ages}
+    period = "recent" if recent else "deep_time"
+    if recent:
+        ids = {year / 1e6: f"{year:05d}bp" for year in RECENT_BP}
     imports, license_text = review.renderer(rows)
     app = (ROOT / "js/app.js").read_text(encoding="utf-8")
     key_js = app[app.index("function initViewMenus("):app.index("function initFullscreen(")]
@@ -93,7 +107,7 @@ def build(target, initial=0, *, candidate=None, series=(), references=()):
                 if mode != "surface" and channel != "diffuse":
                     continue
                 k = size//2 if channel == "roughness" else size
-                name = f"textures/{mode}/deep_time/{tier}/earth_{channel}_{k}k_{suffix}.jpg"
+                name = f"textures/{mode}/{period}/{tier}/earth_{channel}_{k}k_{suffix}.jpg"
                 maps[name] = image(name, "image/jpeg")
         if roots:
             for name in (f"textures/borders/{tier}/earth_borders_{size}k_{suffix}.png",
@@ -105,8 +119,12 @@ def build(target, initial=0, *, candidate=None, series=(), references=()):
                   CSS=(ROOT / "style.css").read_text(encoding="utf-8"),
                   STOPS=json.dumps(palettes), AGES=json.dumps(ages), IDS=json.dumps(ids), MAPS=json.dumps(maps),
                   CANDIDATE=json.dumps(bool(roots)), REVIEWS=json.dumps(links), EVENTS=json.dumps(events),
-                  TIER=tier, SIZE=size,
-                  TITLE="Reconstruction series" if series else "Plate reconstruction" if candidate else "Climate and topography")
+                  TIER=tier, SIZE=size, RECENT=json.dumps(manifest), PERIOD=period,
+                  TITLE="Quaternary maps" if recent else "Reconstruction series" if series else
+                        "Plate reconstruction" if candidate else "Climate and topography")
+    if recent:
+        page = page.replace("<small>Scotese", "<small>ETOPO 2022 &middot; Toronto ice &middot; "
+                            "Beyer et al. &middot; Scotese")
     if series:
         page = page.replace("<small>Scotese", "<small>GPlates · Interpolated geography and climate · Scotese")
     if candidate is not None:
@@ -133,11 +151,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--recent", action="store_true", help="Compare 14 Quaternary dates at 2K")
     mode.add_argument("--candidate", type=Path, help="Local reconstruction folder to compare at 4K")
     mode.add_argument("--series", type=parse_age, nargs="+", help="Compare candidate ages in one 2K viewer")
     parser.add_argument("--references", type=parse_age, nargs="+", default=[],
                         help="Also include these scheduled ages alongside the series anchors")
-    parser.add_argument("--initial", type=float, choices=SAMPLES, default=0)
+    parser.add_argument("--initial", type=float, help="Initial sample in Ma")
     args = parser.parse_args()
     default = (args.candidate if args.candidate else HERE / "output/maps") / "review.html"
     if args.series:
@@ -147,4 +166,9 @@ if __name__ == "__main__":
     else:
         if args.references:
             parser.error("--references requires --series")
-        build(args.out or default, args.initial, candidate=args.candidate)
+        if args.recent:
+            default = HERE / "output/recent/maps/review.html"
+        initial = args.initial if args.initial is not None else (.021 if args.recent else 0)
+        if not args.recent and initial not in SAMPLES:
+            parser.error(f"--initial must be one of {SAMPLES}")
+        build(args.out or default, initial, candidate=args.candidate, recent=args.recent)

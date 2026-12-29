@@ -450,18 +450,56 @@
           </div>
           <hr>
           <h3>Data Sources & Accreditation</h3>
-          <ul class="credits-list">
-            <li><strong>Paleogeography & Elevation:</strong> Based on the PALEOMAP Project by Christopher R. Scotese and Nicky Wright.</li>
-            <li><strong>Recent surfaces</strong> use NOAA ETOPO 2022 bedrock, University of Toronto ice thickness and climate maps from <a href="https://doi.org/10.1038/s41597-020-0552-1" target="_blank" rel="noopener noreferrer">Beyer et al.</a> Sea level follows <a href="https://doi.org/10.5194/cp-12-1079-2016" target="_blank" rel="noopener noreferrer">Spratt and Lisiecki</a> through 798 ka and <a href="https://doi.org/10.1038/nature07158" target="_blank" rel="noopener noreferrer">Bintanja and van de Wal</a> farther back.</li>
-            <li><strong>Estimated globe</strong> marks surfaces older than 120 ka in the recent sequence. Regional ice volumes and climate estimates guide the choice of younger maps to illustrate glacier growth and retreat. Individual ice margins and habitats are approximate.</li>
-            <li><strong>Climate maps</strong> use Scotese's <a href="https://doi.org/10.5281/zenodo.8238875" target="_blank" rel="noopener noreferrer">temperature grids</a> and <a href="https://doi.org/10.5281/zenodo.10659112" target="_blank" rel="noopener noreferrer">Scotese et al. precipitation grids</a> (CC BY 4.0), resampled and coloured with PaleoDEM shorelines. These are regional estimates. The 65 Ma temperature map averages 60 and 70 Ma. Present-day precipitation uses NOAA's GPCP v2.3 climatology for 1991&ndash;2020.</li>
-            <li><strong>Oxygen Curve:</strong> Mills et al. (2023) / GEOCARBSULF</li>
-            <li><strong>Temperature Curve:</strong><br>
-            Scotese, C. R., Song, H., Mills, B. J. W., & van der Meer, D. G. (2021). Phanerozoic paleotemperatures: The earth's changing climate during the last 540 million years. Earth-Science Reviews, 215, 103503.<br><br>
-            Valdes, P.J., Scotese, C.R., and Lunt, D.J. (2021). Deep Ocean Temperatures through Time, Climates of the Past, Discussions.</li>
-            <li><strong>CO2 Trajectory:</strong> CenCO2PIP Consortium (2023) and Foster et al. (2017).</li>
-            <li><strong>Paleoart:</strong> Images sourced via Wikimedia Commons (Creative Commons). Artists are individually credited on images.</li>
-                    </ul>
+          <details class="credit-group">
+            <summary>Geological time and geography</summary>
+            <ul class="credits-list">
+              <li><strong>Timeline</strong> — The recent time scales follow the International Commission on Stratigraphy’s <a href="https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf" target="_blank" rel="noopener noreferrer">International Chronostratigraphic Chart, December 2024</a>. Map dates are selected snapshots within these divisions.</li>
+              <li><strong>Land and ocean relief</strong> — Christopher R. Scotese and Nicky M. Wright’s <a href="https://doi.org/10.5281/zenodo.5460860" target="_blank" rel="noopener noreferrer">PALEOMAP PaleoDEMs</a> supply elevation, bathymetry and coastlines. Paleo Earth resamples the grids, repairs local artefacts and applies its own colours and materials. PALEOMAP atlas images guide ancient ice margins.</li>
+              <li><strong>Borders and continents</strong> — Modern political boundaries are projected through time using <a href="https://www.gplates.org/" target="_blank" rel="noopener noreferrer">GPlates</a> and Scotese’s <a href="https://www.earthbyte.org/paleomap-paleoatlas-for-gplates/" target="_blank" rel="noopener noreferrer">PALEOMAP PaleoAtlas</a>. Paleo Earth derives continent outlines from its own region masks. Assignments on exposed shelves are approximate.</li>
+            </ul>
+          </details>
+          <details class="credit-group">
+            <summary>Deep-time climate and modern imagery</summary>
+            <ul class="credits-list">
+              <li><strong>Temperature</strong> — <a href="https://doi.org/10.5281/zenodo.8238875" target="_blank" rel="noopener noreferrer">Scotese’s temperature grids</a> draw on climate simulations by <a href="https://doi.org/10.5194/cp-17-1483-2021" target="_blank" rel="noopener noreferrer">Valdes, Scotese and Lunt (2021)</a> and the reconstruction by <a href="https://doi.org/10.1016/j.earscirev.2021.103503" target="_blank" rel="noopener noreferrer">Scotese, Song, Mills and van der Meer (2021)</a>. The 65 Ma map averages the 60 and 70 Ma grids.</li>
+              <li><strong>Precipitation</strong> — C. R. Scotese, C. Vérard, L. Burgener, R. P. Elling and A. T. Kocsis, <a href="https://doi.org/10.1144/SP544-2024-28" target="_blank" rel="noopener noreferrer">The Cretaceous World</a>, <a href="https://doi.org/10.5281/zenodo.10659112" target="_blank" rel="noopener noreferrer">Phanerozoic supplement, file 6b2</a>. Paleo Earth smooths and resamples the rainfall grids for the maps and vegetation estimates.</li>
+              <li><strong>Map adaptations</strong> — The PaleoDEMs and deep-time climate grids are credited under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. The colour scales, shoreline rendering and interpolated frames are Paleo Earth adaptations.</li>
+              <li><strong>Modern Earth</strong> — Reto Stöckli and NASA Earth Observatory’s <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/" target="_blank" rel="noopener noreferrer">Blue Marble Next Generation</a> monthly composites supply surface colour, snow and lake detail. <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/" target="_blank" rel="noopener noreferrer">GEBCO_08 relief via NASA</a> guides modern terrain.</li>
+              <li><strong>Modern climate</strong> — NOAA Physical Sciences Laboratory provides the 1991–2020 monthly climatologies for <a href="https://psl.noaa.gov/data/gridded/data.noaa.oisst.v2.highres.html" target="_blank" rel="noopener noreferrer">OISST v2.1 sea-ice concentration</a> and <a href="https://psl.noaa.gov/thredds/catalog/Datasets/gpcp/catalog.html" target="_blank" rel="noopener noreferrer">GPCP v2.3 precipitation</a>.</li>
+            </ul>
+          </details>
+          <details class="credit-group">
+            <summary>Quaternary ice, sea level and climate</summary>
+            <ul class="credits-list">
+              <li><strong>Coastlines</strong> — <a href="https://doi.org/10.25921/fd45-gt74" target="_blank" rel="noopener noreferrer">NOAA ETOPO 2022</a> supplies modern bedrock at 60 arc seconds. Recent maps apply global sea-level changes and add grounded ice to the relief. Local crustal rebound is omitted.</li>
+              <li><strong>Sea level</strong> — <a href="https://doi.org/10.5194/cp-12-1079-2016" target="_blank" rel="noopener noreferrer">Spratt and Lisiecki (2016)</a> supply the sea-level stacks from 6 to 798 ka. Paleo Earth interpolates the last 6,000 years to today. Earlier sea levels come from <a href="https://doi.org/10.1038/nature07158" target="_blank" rel="noopener noreferrer">Bintanja and van de Wal (2008)</a>, whose <a href="https://doi.org/10.25921/revb-da37" target="_blank" rel="noopener noreferrer">NOAA archive</a> also supplies northern temperatures and regional ice volumes.</li>
+              <li><strong>Ice thickness</strong> — The <a href="https://www.atmosp.physics.utoronto.ca/~peltier/data.php" target="_blank" rel="noopener noreferrer">University of Toronto</a> 1° archive names the file ICE-6G_C and identifies the model as ICE-6G_D in its metadata. See <a href="https://doi.org/10.1093/gji/ggu140" target="_blank" rel="noopener noreferrer">Argus et al. (2014)</a>, <a href="https://doi.org/10.1002/2014JB011176" target="_blank" rel="noopener noreferrer">Peltier et al. (2015)</a> and <a href="https://doi.org/10.1002/2016JB013844" target="_blank" rel="noopener noreferrer">Peltier et al. (2018)</a>.</li>
+              <li><strong>Climate and vegetation</strong> — <a href="https://doi.org/10.1038/s41597-020-0552-1" target="_blank" rel="noopener noreferrer">Beyer, Krapp and Manica (2020)</a>, distributed through <a href="https://doi.org/10.1111/ecog.06481" target="_blank" rel="noopener noreferrer">pastclim</a> as <a href="https://doi.org/10.6084/m9.figshare.19723405.v1" target="_blank" rel="noopener noreferrer">Beyer2020 v1.0.0</a>, provide 72 snapshots over 120,000 years. Temperature, precipitation, biome and plant productivity grids guide land climate, vegetation and ice margins.</li>
+              <li><strong>Last Glacial Maximum</strong> — Paleo Earth digitised and smoothed figures 2b and 6a from <a href="https://doi.org/10.5194/cp-17-1065-2021" target="_blank" rel="noopener noreferrer">Kageyama et al. (2021)</a> under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. These PMIP4 estimates inform the 21 ka climate and, together with modern fields, fill gaps over oceans and ice. The Deep Time event also uses PALEOMAP atlas map 2a for ice extent.</li>
+              <li><strong>Estimated globe</strong> — Beyond 120 ka in the recent sequence, sea level, northern cooling and ice volumes guide the choice of younger ice and climate maps. Local climates, habitats and ice margins are approximate.</li>
+            </ul>
+          </details>
+          <details class="credit-group">
+            <summary>Global climate gauges</summary>
+            <ul class="credits-list">
+              <li><strong>Oxygen</strong> — The <a href="https://github.com/bjwmills/AREPS_2023_O2_estimate" target="_blank" rel="noopener noreferrer">Mills et al. (2023) dataset</a> supplies the central oxygen curve from <a href="https://doi.org/10.1146/annurev-earth-032320-095425" target="_blank" rel="noopener noreferrer">figure 6</a>.</li>
+              <li><strong>Temperature</strong> — The global curve uses area-weighted means of Scotese’s gridded surface temperatures. The 21 ka estimate uses the adapted PMIP4 temperature field.</li>
+              <li><strong>Carbon dioxide</strong> — Paleo Earth interpolates selected values informed by the <a href="https://doi.org/10.1126/science.adi5177" target="_blank" rel="noopener noreferrer">CenCO₂PIP Consortium (2023)</a>, <a href="https://doi.org/10.1038/ncomms14845" target="_blank" rel="noopener noreferrer">Foster et al. (2017)</a>, Berner’s GEOCARB III and the COPSE model. At 21 ka, CO₂ follows the <a href="https://pmip4.lsce.ipsl.fr/doku.php/exp_design:lgm" target="_blank" rel="noopener noreferrer">PMIP4 experiment setting</a> of 190 ppm and oxygen is an illustrative 20.9%.</li>
+            </ul>
+          </details>
+          <details class="credit-group">
+            <summary>Paleoart and fossil photography</summary>
+            <ul class="credits-list">
+              <li><strong>Images</strong> — The collection includes illustrations by <a href="https://spinops.blogspot.com/" target="_blank" rel="noopener noreferrer">Nobu Tamura (Spinops)</a> and work by contributors to <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>. Individual image credits and licences vary. See the article captions and image records for attribution.</li>
+            </ul>
+          </details>
+          <details class="credit-group">
+            <summary>Experimental reconstructions</summary>
+            <ul class="credits-list">
+              <li><strong>Additional dates</strong> — The offline generator uses PALEOMAP plate rotations, terrane polygons and political boundaries in GPlates to interpolate between reference maps. These candidate frames are separate from the published timeline.</li>
+              <li><strong>Messinian salinity crisis</strong> — The 5.5 Ma candidate uses Mediterranean basin levels from model M0 at 5.546 Ma in <a href="https://doi.org/10.1126/sciadv.ads9752" target="_blank" rel="noopener noreferrer">García-Castellanos et al. (2025)</a>. The exposed basin and salt deposits illustrate one possible lowstand.</li>
+            </ul>
+          </details>
           <hr>
           <div class="donation-section" style="text-align: center; margin-top: 15px; font-size: 14px; color: var(--text-secondary);">
             Paleo Earth is a free educational tool. If you enjoy using it, consider <br>

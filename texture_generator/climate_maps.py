@@ -41,7 +41,7 @@ def coastline(land, width):
     return coverage, edge
 
 
-def render(field, nodes, stops, coverage, edge):
+def render(field, nodes, stops, coverage, edge, *, ocean_field=None):
     """Interpolate climate in physical units. Only the coast uses elevation."""
     levels = [row[0] for row in stops]
     values = np.linspace(levels[0], levels[-1], 4097)
@@ -56,7 +56,11 @@ def render(field, nodes, stops, coverage, edge):
         band = slice(y, min(height, y+128))
         data = sample(field, width, band.start, band.stop, nodes=nodes)
         idx = np.clip(np.rint((data-levels[0])*scale), 0, len(values)-1).astype(np.int32)
-        ocean = sea[idx]
+        if ocean_field is None:
+            ocean = sea[idx]
+        else:
+            marine = sample(ocean_field, width, band.start, band.stop, nodes=nodes)
+            ocean = sea[np.clip(np.rint((marine-levels[0])*scale), 0, len(values)-1).astype(np.int32)]
         rgb = ocean + (land[idx]-ocean) * (coverage[band, :, None] / np.float32(255))
         ink = edge[band, :, None] * np.float32(.59/255)
         out[band] = np.rint(rgb + (np.array([12, 26, 42], np.float32)-rgb)*ink).astype(np.uint8)

@@ -28,6 +28,8 @@ For a correction, use `timeline.py --ages 120 125` to replace only those two age
 
 Open **Map Type** and choose **Topography**, **Temperature** or **Rainfall** to replace the surface. Select **Surface** to restore it. The previews use the present-day maps at a fixed viewing angle. The three thematic maps each load one diffuse JPEG per frame. They share the surface resolution settings of 4096 x 2048, 2048 x 1024 and 1024 x 512. The biome surface keeps its normals and roughness. Political borders and continent outlines work independently on any map.
 
+For the three zoomed timelines, see [Quaternary maps](RECENT_MAPS.md). The following sources and commands describe the main numbered frames.
+
 For the 109 background frames, all three maps use the same signed PaleoDEM sampled on the surface generator's 8192 x 4096 grid. The original elevation grid has 0.1-degree spacing. The working copy suppresses isolated wrap spikes surrounded by deeper water and uses the reviewed Pacific masks and New Zealand clone coordinates. The five compact files in `topography_edits/` contain the original target coordinates, donor coordinates and opacity from `output/nz-clone/brushes/`. These visual repairs leave the source DEMs intact. Strictly positive elevation counts as land. This shows bedrock geography, so the outline can differ from ice-covered areas and lakes on the surface map.
 
 - **Topography** uses fixed gradients in `data/topography.json`. Land colours saturate at 6,000 m, ocean colours at 8,000 m depth. Ancient basins with little reconstructed relief may look flat. Some younger ocean floors have abrupt transitions at the edges of the available data.
@@ -36,7 +38,7 @@ For the 109 background frames, all three maps use the same signed PaleoDEM sampl
 
 Climate fields span land and ocean. Prehistoric climate nodes have 1-degree spacing. Interpolation gives regional gradients, with limited detail on small islands or in mountain rain shadows. Elevation supplies the antialiased shoreline and land fraction only. Both colour strips in `data/climate-maps.json` use the same value thresholds. Ocean colours are muted. Values beyond the end labels retain the endpoint colours. The keys and generators share the palette files. Illumination can affect brightness on the globe.
 
-Run these commands from the repository root to rebuild all 110 ages and an offline comparison of 12 ages at 2K. Add `--ages 10 15 20` to either bake command to update selected frames. The generators write directly to the quality folders in `textures/topography/deep_time/`, `textures/temperature/deep_time/` and `textures/rainfall/deep_time/`. The corresponding `recent` folders are reserved for future Quaternary maps.
+Run these commands from the repository root to rebuild all 110 ages and an offline comparison of 12 ages at 2K. Add `--ages 10 15 20` to either bake command to update selected frames. The generators write directly to the quality folders in `textures/topography/deep_time/`, `textures/temperature/deep_time/` and `textures/rainfall/deep_time/`. Use `build_recent_maps.py` for the separate `recent` folders.
 
 ```powershell
 py -3.14 texture_generator/topography.py --jobs 4
@@ -48,11 +50,11 @@ Open [the offline map review](output/maps/review.html) directly in a browser. Us
 
 ### Preparing a staging release
 
-Work from the **repository root** with Node.js 24 and the generator dependencies available. After reviewing a numbered surface bake, copy the approved JPEGs from `texture_generator/output/timeline/textures/` into the matching tiers under `textures/surface/deep_time/`. Use the [recent installer](RECENT_SURFACES.md#build-and-install) for year-based surfaces and continent maps.
+Work from the **repository root** with Node.js 24 and the generator dependencies available. After reviewing a numbered surface bake, copy the approved JPEGs from `texture_generator/output/timeline/textures/` into the matching tiers under `textures/surface/deep_time/`. Use the [recent installer](RECENT_SURFACES.md#build-and-install) for year-based surfaces and continent maps. Then [bake recent topography and climate](RECENT_MAPS.md#rebuild).
 
 For each base map and continent layer, put the time group (`deep_time` or `recent`) before the quality folder. Both continent layers currently share their 2K maps in `medium`. Political borders stay in `textures/borders/{high,medium,low}`. Empty tiers have a `.gitkeep` file so that Git preserves them. Packaging skips these markers and leaves the application folders unchanged.
 
-Run `py -3.14 scripts/package_surfaces.py` to validate 3,060 surface JPEGs, 990 thematic JPEGs, 330 border PNGs and 680 continent PNGs and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent surface across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
+Run `py -3.14 scripts/package_surfaces.py` to validate 3,060 surface JPEGs, 2,664 thematic JPEGs, 330 border PNGs and 680 continent PNGs and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent map across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
 
 Use `py -3.14 scripts/deploy_staging.py <revision>` to check package hashes locally. Adding `--deploy` publishes to `dev.paleo-earth.com` using the active AWS CLI credentials. The command verifies the staging destination, backs up the old HTML, uploads the active folders and versioned JS and data, refreshes the texture paths in CloudFront and checks file sizes and sample downloads before replacing the page. Browsers can cache textures for five minutes.
 
@@ -197,4 +199,4 @@ The ancient provider in [paleoland.py](paleoland.py) supplies separate climate, 
 - NASA Earth Observatory / GEBCO, [land elevation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). GEBCO_08 elevation GeoTIFF at 21600 × 10800.
 - NOAA Physical Sciences Laboratory, Boulder, Colorado, USA. [NOAA high-resolution OISST](https://psl.noaa.gov/data/gridded/data.noaa.oisst.v2.highres.html) and [GPCP v2.3 precipitation](https://psl.noaa.gov/thredds/catalog/Datasets/gpcp/catalog.html), monthly 1991–2020 climatologies. Both fields are resampled and used as surface controls.
 
-Retain source attribution when publishing derived maps. The app credits have not been changed in this prototype.
+Retain source attribution when publishing derived maps. Keep the About page and the [project credits](../README.md#data-sources--scientific-credits) in sync when changing inputs.

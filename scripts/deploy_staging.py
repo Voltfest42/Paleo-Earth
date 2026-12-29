@@ -138,7 +138,9 @@ def publish(revision):
     texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS)))
     for key in files:
         if key.startswith(prefix + "/") or key.endswith(("_110.jpg", "_110.png", "_1.jpg", "_14.jpg", "_109.jpg",
-                                                         "_1.png", "_107.png", "_108.png", "_109.png")):
+                                                         "_1.png", "_107.png", "_108.png", "_109.png",
+                                                         "_00000bp.jpg", "_21000bp.jpg", "_140000bp.jpg",
+                                                         "_2580000bp.jpg", "_21000bp.png", "_2580000bp.png")):
             check_cdn(key, files[key], attempts=2)
     if sha(previous) != files["index.html"]:
         # Abort if someone enabled maintenance or updated the page during the upload.

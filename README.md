@@ -15,7 +15,7 @@
   - Toggle **Modern Political Borders** projected onto ancient continental plates to track where modern countries sat in deep time.
   - Toggle **Interactive Paleocontinents** with outline overlays and real-time hover identification for ancient and modern landmasses (*Pangaea, Gondwana, Laurasia, Laurussia, Laurentia, Baltica, Siberia, Indian Subcontinent*, and modern continents).
   - Diffuse and OpenGL normal maps use matching widths of 4096, 2048 and 1024 pixels on High, Medium and Low. Surface roughness widths are 2048, 1024 and 1024. The surface uses normal strength 2.0.
-  - **Topography**, **Temperature** and **Rainfall** each replace the surface with a single diffuse texture. Fixed scales show bedrock elevation and ocean depth, annual mean temperature or daily precipitation averaged over the year. Both climate maps trace the corrected PaleoDEM coastline and have separate land and sea colour keys. Choose **Surface** under **Map Type** to restore the natural globe.
+  - **Topography**, **Temperature** and **Rainfall** each replace the surface with a single diffuse texture. Fixed scales show elevation and ocean depth, annual mean temperature or daily precipitation averaged over the year. Both climate maps trace the reconstructed coastline and have separate land and sea colour keys. Choose **Surface** under **Map Type** to restore the natural globe.
   - **Layers** lets you combine political borders and paleocontinents. **Gauges** lets you show oxygen, carbon dioxide and global temperature individually. Counts show how many items are active. Changes to the map or timeline preserve these selections.
   - **Settings** and **About & Credits** sit at the bottom right of the globe. Choose **Start Tour** in Settings to replay the introductory tour.
 - **Geologic Time Scale (GTS) Scrubber & Keyframe Engine:**
@@ -23,7 +23,7 @@
   - Click the age to enter a date such as `14,500 years`, `8.2 ka` or `2.5 Ma`. Dates between ticks are preserved. Arrow keys move to the next tick or reconstruction. Left moves into the past and right toward today. Click the active playback button to pause. One pass takes 24 seconds plus pauses at special frames such as 21 ka.
   - The ribbon uses [ICS divisions](https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf) appropriate to the visible time span. The colored periods are clickable. The selected age drives the summary and chat context independently of the available globe frames.
   - The **Globe** date appears when the rendered map represents another age. A finer timeline does not imply a new coastline, ice extent or climate simulation at every step.
-  - **Surface** uses a [separate sequence](texture_generator/RECENT_SURFACES.md#temporal-detail-in-the-application) through the Pleistocene boundary at 2.58 Ma. Last 5 Ma selects 93 recent samples, Last 500 ka selects 121 and Last 100 ka selects 111. Beyond 120 ka the **Estimated globe** label flags ice and vegetation inferred from younger maps. Deep time only loads the original schedule. Zooming preserves the chosen age even when the globe switches samples.
+  - All four maps use [recent reconstructions](texture_generator/RECENT_MAPS.md) through 2.58 Ma on the three zoomed timelines. Last 100 ka offers 111 surfaces, 77 topographic maps and 62 dates each for temperature and rainfall. Beyond 120 ka the **Estimated globe** label flags the use of younger ice and climate maps as analogues. Deep time only loads the original schedule. Zooming or changing maps preserves the selected age.
 - **Paleoclimate Gauges ($\text{O}_2$, $\text{CO}_2$, Global Temperature):**
   - Gauges show atmospheric oxygen, carbon dioxide and global mean surface temperature for dates in the climate series. A dash indicates missing data. At present, readings are available at whole Ma and at 21 ka.
 - **Encyclopedia & Context-Aware AI Assistant:**
@@ -115,9 +115,9 @@ Paleo Earth/
 └── texture_generator/          # Surface generation, overrides and offline review
 ```
 
-The globe loads one base map at a time. Surface, topography, temperature and rainfall share 110 main frames per quality tier (4K, 2K and 1K). Surface also has 230 recent frames per tier. Political borders remain optional on all four maps. See [map sources and limitations](texture_generator/README.md#topography-and-climate-maps) for grid resolution, the 65 Ma temperature correction and the change of precipitation source at 0 Ma.
+The globe loads one base map at a time. Surface, topography, temperature and rainfall share 110 main frames per quality tier (4K, 2K and 1K). Each tier adds 230 recent surfaces, 196 topographic maps and 181 maps each for temperature and rainfall. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
 
-The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Rainfall, temperature and topography use `deep_time` at all zoom levels until their recent maps are available. Borders and legacy surfaces retain their existing quality folders.
+The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Borders and legacy surfaces retain their existing quality folders.
 
 See the [staging instructions](texture_generator/README.md#preparing-a-staging-release) for package validation and deployment.
 
@@ -141,13 +141,43 @@ Both `127.0.0.1` and `localhost` use the staging API Gateway endpoint. Set `DEV_
 
 ## Data Sources & Scientific Credits
 
-- **Paleogeographic Reconstructions & PaleoDEMs:** Based on the **PALEOMAP Project** by Christopher R. Scotese and Nicky Wright.
-- **Atmospheric Oxygen ($\text{O}_2$) Curve:** Mills et al. (2023) / GEOCARBSULF.
-- **Paleotemperature Curve:**
-  - Scotese, C. R., Song, H., Mills, B. J. W., & van der Meer, D. G. (2021). *Phanerozoic paleotemperatures: The earth's changing climate during the last 540 million years.* Earth-Science Reviews, 215, 103503.
-  - Valdes, P. J., Scotese, C. R., & Lunt, D. J. (2021). *Deep Ocean Temperatures through Time.* Climate of the Past Discussions.
-- **Atmospheric $\text{CO}_2$ Trajectory:** CenCO2PIP Consortium (2023) and Foster et al. (2017).
-- **Paleoart & Fossil Photography:** Sourced via Wikimedia Commons under Creative Commons licenses, with individual artist attributions embedded in each article caption.
+### Geological time and geography
+
+- **Timeline** — The recent time scales follow the International Commission on Stratigraphy’s [International Chronostratigraphic Chart, December 2024](https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf). Map dates are selected snapshots within these divisions.
+- **Land and ocean relief** — Christopher R. Scotese and Nicky M. Wright’s [PALEOMAP PaleoDEMs](https://doi.org/10.5281/zenodo.5460860) supply elevation, bathymetry and coastlines. Paleo Earth resamples the grids, repairs local artefacts and applies its own colours and materials. PALEOMAP atlas images guide ancient ice margins.
+- **Borders and continents** — Modern political boundaries are projected through time using [GPlates](https://www.gplates.org/) and Scotese’s [PALEOMAP PaleoAtlas](https://www.earthbyte.org/paleomap-paleoatlas-for-gplates/). Paleo Earth derives continent outlines from its own region masks. Assignments on exposed shelves are approximate.
+
+### Deep-time climate and modern imagery
+
+- **Temperature** — [Scotese’s temperature grids](https://doi.org/10.5281/zenodo.8238875) draw on climate simulations by [Valdes, Scotese and Lunt (2021)](https://doi.org/10.5194/cp-17-1483-2021) and the reconstruction by [Scotese, Song, Mills and van der Meer (2021)](https://doi.org/10.1016/j.earscirev.2021.103503). The 65 Ma map averages the 60 and 70 Ma grids.
+- **Precipitation** — C. R. Scotese, C. Vérard, L. Burgener, R. P. Elling and A. T. Kocsis, [The Cretaceous World](https://doi.org/10.1144/SP544-2024-28), [Phanerozoic supplement, file 6b2](https://doi.org/10.5281/zenodo.10659112). Paleo Earth smooths and resamples the rainfall grids for the maps and vegetation estimates.
+- **Map adaptations** — The PaleoDEMs and deep-time climate grids are credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The colour scales, shoreline rendering and interpolated frames are Paleo Earth adaptations.
+- **Modern Earth** — Reto Stöckli and NASA Earth Observatory’s [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/) monthly composites supply surface colour, snow and lake detail. [GEBCO_08 relief via NASA](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/) guides modern terrain.
+- **Modern climate** — NOAA Physical Sciences Laboratory provides the 1991–2020 monthly climatologies for [OISST v2.1 sea-ice concentration](https://psl.noaa.gov/data/gridded/data.noaa.oisst.v2.highres.html) and [GPCP v2.3 precipitation](https://psl.noaa.gov/thredds/catalog/Datasets/gpcp/catalog.html).
+
+### Quaternary ice, sea level and climate
+
+- **Coastlines** — [NOAA ETOPO 2022](https://doi.org/10.25921/fd45-gt74) supplies modern bedrock at 60 arc seconds. Recent maps apply global sea-level changes and add grounded ice to the relief. Local crustal rebound is omitted.
+- **Sea level** — [Spratt and Lisiecki (2016)](https://doi.org/10.5194/cp-12-1079-2016) supply the sea-level stacks from 6 to 798 ka. Paleo Earth interpolates the last 6,000 years to today. Earlier sea levels come from [Bintanja and van de Wal (2008)](https://doi.org/10.1038/nature07158), whose [NOAA archive](https://doi.org/10.25921/revb-da37) also supplies northern temperatures and regional ice volumes.
+- **Ice thickness** — The [University of Toronto](https://www.atmosp.physics.utoronto.ca/~peltier/data.php) 1° archive names the file ICE-6G_C and identifies the model as ICE-6G_D in its metadata. See [Argus et al. (2014)](https://doi.org/10.1093/gji/ggu140), [Peltier et al. (2015)](https://doi.org/10.1002/2014JB011176) and [Peltier et al. (2018)](https://doi.org/10.1002/2016JB013844).
+- **Climate and vegetation** — [Beyer, Krapp and Manica (2020)](https://doi.org/10.1038/s41597-020-0552-1), distributed through [pastclim](https://doi.org/10.1111/ecog.06481) as [Beyer2020 v1.0.0](https://doi.org/10.6084/m9.figshare.19723405.v1), provide 72 snapshots over 120,000 years. Temperature, precipitation, biome and plant productivity grids guide land climate, vegetation and ice margins.
+- **Last Glacial Maximum** — Paleo Earth digitised and smoothed figures 2b and 6a from [Kageyama et al. (2021)](https://doi.org/10.5194/cp-17-1065-2021) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). These PMIP4 estimates inform the 21 ka climate and, together with modern fields, fill gaps over oceans and ice. The Deep Time event also uses PALEOMAP atlas map 2a for ice extent.
+- **Estimated globe** — Beyond 120 ka in the recent sequence, sea level, northern cooling and ice volumes guide the choice of younger ice and climate maps. Local climates, habitats and ice margins are approximate.
+
+### Global climate gauges
+
+- **Oxygen** — The [Mills et al. (2023) dataset](https://github.com/bjwmills/AREPS_2023_O2_estimate) supplies the central oxygen curve from [figure 6](https://doi.org/10.1146/annurev-earth-032320-095425).
+- **Temperature** — The global curve uses area-weighted means of Scotese’s gridded surface temperatures. The 21 ka estimate uses the adapted PMIP4 temperature field.
+- **Carbon dioxide** — Paleo Earth interpolates selected values informed by the [CenCO₂PIP Consortium (2023)](https://doi.org/10.1126/science.adi5177), [Foster et al. (2017)](https://doi.org/10.1038/ncomms14845), Berner’s GEOCARB III and the COPSE model. At 21 ka, CO₂ follows the [PMIP4 experiment setting](https://pmip4.lsce.ipsl.fr/doku.php/exp_design:lgm) of 190 ppm and oxygen is an illustrative 20.9%.
+
+### Paleoart and fossil photography
+
+- **Images** — The collection includes illustrations by [Nobu Tamura (Spinops)](https://spinops.blogspot.com/) and work by contributors to [Wikimedia Commons](https://commons.wikimedia.org/). Individual image credits and licences vary. See the article captions and image records for attribution.
+
+### Experimental reconstructions
+
+- **Additional dates** — The offline generator uses PALEOMAP plate rotations, terrane polygons and political boundaries in GPlates to interpolate between reference maps. These candidate frames are separate from the published timeline.
+- **Messinian salinity crisis** — The 5.5 Ma candidate uses Mediterranean basin levels from model M0 at 5.546 Ma in [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752). The exposed basin and salt deposits illustrate one possible lowstand.
 
 ---
 

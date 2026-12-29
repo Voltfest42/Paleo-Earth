@@ -1,5 +1,7 @@
 # Last Glacial Maximum at 21 ka
 
+In **Deep time**, the numbered 21 ka event uses the reconstruction described below. The zoomed timelines have a separate [recent surface](RECENT_SURFACES.md) and [recent thematic maps](RECENT_MAPS.md) for the same date, using ETOPO and the dated ice reconstruction.
+
 Use **Ice age · 21 ka** beside the timeline to jump to 21,000 years ago. Click **Today** to compare the same view at 0 Ma. With the time slider focused at Today, press the left arrow once for the glacial maximum and again for 1 Ma. Playback from Today pauses at the event for 1.8 seconds. The ordinary 1 Ma stop keeps its Middle Pleistocene context.
 
 ## Rebuild locally

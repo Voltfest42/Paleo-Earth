@@ -117,7 +117,7 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
   function updateSources() {
     const ma = slider.currentMa;
     const details = [];
-    if (globe.estimatedSurface) {
+    if (globe.estimatedFrame) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
     } else if (globe.displayedMa != null && globe.displayedMa !== ma) {
       details.push('Globe · ' + ageLabel(globe.displayedMa));
@@ -126,8 +126,8 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
       details.push('No gauge data');
     }
     sources.textContent = details.join('  /  ');
-    sources.title = globe.estimatedSurface
-      ? 'Beyond 120 ka, ice and vegetation are estimated from younger maps using regional ice volumes, northern temperatures and sea level. Coastlines use modern bedrock.'
+    sources.title = globe.estimatedFrame
+      ? 'Beyond 120 ka, younger maps with similar conditions stand in for ice and climate. Coastlines use dated sea levels and modern bedrock.'
       : details.length ? 'The globe uses dated reconstructions. Gauges show only readings for the selected date.' : '';
   }
   globe.onFrameChange = updateSources;

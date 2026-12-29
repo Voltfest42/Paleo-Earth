@@ -185,14 +185,14 @@ export function adjacentFrame(ma, forward) {
   return pos < 0 ? undefined : TEXTURE_FRAMES[pos + (forward ? 1 : -1)];
 }
 
-// These are surface samples only. Keep the public age, event stops, climate
-// readings and numbered deep-time assets independent of the sampling rate.
+// Each map samples a subset of the same dated geography. The selected age,
+// event stops and gauge readings stay independent of the sampling rate.
 const recentSchedules = new Map();
-export function configureRecentFrames({yearsBP, coarseBP}) {
-  for (const dates of [yearsBP, coarseBP]) {
+export function configureRecentFrames({yearsBP, coarseBP, topographyBP, climateBP}) {
+  for (const dates of [yearsBP, coarseBP, topographyBP, climateBP]) {
     if (!Array.isArray(dates) || dates[0] !== 0 || dates.at(-1) !== 2580000 ||
         dates.some((y, i) => !Number.isInteger(y) || (i && y <= dates[i-1]))) {
-      throw new Error('Invalid recent surface dates');
+      throw new Error('Invalid recent map dates');
     }
   }
   const years = new Set(yearsBP), coarse = new Set(coarseBP);
@@ -204,23 +204,38 @@ export function configureRecentFrames({yearsBP, coarseBP}) {
       yearsBP.some(y => y > 500000 && !coarse.has(y))) {
     throw new Error('Invalid coarse surface dates');
   }
-  const all = yearsBP.map(year => ({
+  const frames = new Map(yearsBP.map(year => [year, {
     year, ma: year / 1e6, index: String(year).padStart(5, '0') + 'bp', estimated: year > 120000
-  }));
-  // Limit both the visible sample and the one-frame lookahead to this scale.
-  recentSchedules.set(10000, all.filter(f => coarse.has(f.year)));
-  recentSchedules.set(1000, all.filter(f => f.year <= 500000 && f.year % 1000 === 0));
-  recentSchedules.set(100, all.filter(f => f.year <= 100000));
+  }]));
+  const wide = coarseBP.map(y => frames.get(y));
+  function schedule(dates) {
+    const available = new Set(dates);
+    if (dates.some(y => !years.has(y)) || coarseBP.some(y => !available.has(y)) ||
+        yearsBP.some(y => y > 120000 && !available.has(y))) {
+      throw new Error('Inconsistent recent map dates');
+    }
+    const samples = dates.map(y => frames.get(y));
+    return new Map([
+      [10000, wide],
+      [1000, samples.filter(f => f.year <= 500000 && f.year % 1000 === 0)],
+      [100, samples.filter(f => f.year <= 100000)]
+    ]);
+  }
+  const terrain = schedule(topographyBP), climate = schedule(climateBP);
+  recentSchedules.set('surface', schedule(yearsBP));
+  recentSchedules.set('topography', terrain);
+  recentSchedules.set('temperature', climate);
+  recentSchedules.set('rainfall', climate);
 }
 
 export function recentSurfaceAges(stepYears) {
-  return recentSchedules.get(stepYears)?.map(frame => frame.ma) ?? [];
+  return recentSchedules.get('surface')?.get(stepYears)?.map(frame => frame.ma) ?? [];
 }
 
 // Resolve foreground and lookahead together so the latter cannot accidentally
 // walk the fine series during a coarser traversal. Midpoint ties go older.
 export function texturePlan(ma, mode, stepYears, forward) {
-  const schedule = mode === 'surface' && recentSchedules.get(stepYears);
+  const schedule = recentSchedules.get(mode)?.get(stepYears);
   if (schedule && ma >= 0 && ma <= schedule.at(-1).ma) {
     const year = Math.round(ma * 1e6);
     let i = 0;
@@ -229,7 +244,7 @@ export function texturePlan(ma, mode, stepYears, forward) {
   }
   const frame = getFrameForMa(ma);
   const next = adjacentFrame(frame.ma, forward);
-  // The legacy event at 21 ka isn't visited in a recent surface view.
+  // The legacy event at 21 ka isn't visited in a recent view.
   return {frame, next: schedule && next?.ma === .021 ? undefined : next};
 }
 

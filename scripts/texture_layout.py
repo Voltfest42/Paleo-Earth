@@ -6,7 +6,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "texture_generator"))
 from frames import FRAMES
-from recent_schedule import recent_years
+from recent_schedule import map_years, recent_years
 
 CONTINENTS = ("textures/continents_color_id", "textures/continents_outlines")
 SURFACE = "textures/surface"
@@ -31,6 +31,11 @@ def continent_files(frame, period="deep_time"):
         yield f"{folder}/{period}/medium/earth_continent_{channel}_2k_{frame}.png", ("PNG", "RGBA", 2048)
 
 
+def diffuse_files(folder, frame):
+    for tier, (size, _) in TIERS.items():
+        yield f"{folder}/{tier}/earth_diffuse_{size}k_{frame}.jpg", ("JPEG", "RGB", size * 1024)
+
+
 def texture_layout(frames=None):
     """Map each site-relative key to (format, pixel mode, width)."""
     rows = FRAMES.values() if frames is None else tuple(frames)
@@ -39,12 +44,15 @@ def texture_layout(frames=None):
         for year in recent_years():
             files.update(surface_files(RECENT, f"{year:05d}bp"))
             files.update(continent_files(f"{year:05d}bp", "recent"))
+        for mode, years in map_years().items():
+            for year in years:
+                files.update(diffuse_files(f"textures/{mode}/recent", f"{year:05d}bp"))
     for row in rows:
         frame = row["index"]
         files.update(surface_files(DEEP_SURFACE, frame))
+        for folder in DIFFUSE_MAPS:
+            files.update(diffuse_files(f"{folder}/deep_time", frame))
         for tier, (size, _) in TIERS.items():
-            for folder in DIFFUSE_MAPS:
-                files[f"{folder}/deep_time/{tier}/earth_diffuse_{size}k_{frame}.jpg"] = ("JPEG", "RGB", size * 1024)
             files[f"{BORDERS}/{tier}/earth_borders_{size}k_{frame}.png"] = ("PNG", "RGBA", size * 1024)
         files.update(continent_files(frame))
     return files

@@ -15,7 +15,7 @@ The selected age drives the text, events and gauges. The **Surface** map uses th
 
 Last 100 ka keeps its regular 100-year ticks and includes intermediate sample dates such as 250 BP. Only the exact 21 ka event triggers the special reading and playback pause. Scrubbing skips intermediate downloads. Playback can skip samples when loading falls behind and preloads at most one neighbour per completed frame. The quality setting controls spatial resolution independently.
 
-**Estimated globe** identifies samples older than 120 ka. Hover over the label for the limitations of these ice and vegetation estimates. Last 5 Ma returns to the main 5 Ma image immediately beyond 2.58 Ma. The change can be visible. Topography, temperature and rainfall use the main schedule at every zoom level. Political lines always use the modern reference for recent surfaces. The 2K continent IDs and outlines follow each reconstructed land mask. Shelf assignments extend from the nearest modern continent using the existing glacial frame method. These assignments are approximate.
+**Estimated globe** identifies samples older than 120 ka. Hover over the label for the limitations of these ice and vegetation estimates. Last 5 Ma returns to the main 5 Ma image immediately beyond 2.58 Ma. The change can be visible. [Topography, temperature and rainfall](RECENT_MAPS.md) select their own subsets of the same dates. Political lines always use the modern reference for recent maps. The 2K continent IDs and outlines follow each reconstructed land mask. Shelf assignments extend from the nearest modern continent using the existing glacial frame method. These assignments are approximate.
 
 ### Sampling older dates
 
@@ -30,10 +30,11 @@ The [recent manifest](../data/recent-frames.json) lists integer years BP. The ma
 ```powershell
 py -3.14 texture_generator/build_recent_surfaces.py --all --bake-only --workers 4
 py -3.14 scripts/install_recent_surfaces.py
+py -3.14 texture_generator/build_recent_maps.py --jobs 4
 node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs
 ```
 
-Reduce the worker count on machines with less RAM. The installer checks the master reports, common inputs, settings, dimensions and image decoding before copying files. Use `--check` to validate without installing. After a retouch, pass the same `--ages 9000 12000` to the builder and installer in place of `--all` on the builder. Keep `--bake-only` for builds that do not need a new review page.
+Reduce the worker count on machines with less RAM. The installer checks the master reports, common inputs, settings, dimensions and image decoding before copying files. Use `--check` to validate without installing. After a retouch, pass the same `--ages 9000 12000` to the builder and installer in place of `--all` on the builder. Keep `--bake-only` for builds that do not need a new review page. Rebuild the associated thematic maps with `build_recent_maps.py --ages 9000 12000` when coastlines or ice masks change.
 
 Each date adds nine JPEGs under `textures/surface/recent/{high,medium,low}` and one shared 2K PNG each under `textures/continents_color_id/recent/medium` and `textures/continents_outlines/recent/medium`. The suffix is the age padded to at least five digits plus `bp`, including `00000bp`, `21000bp`, `100000bp` and `2580000bp`. Masters, masks and source grids remain offline.
 

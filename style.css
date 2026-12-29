@@ -2241,6 +2241,25 @@ input[type="range"]:hover::-webkit-slider-thumb {
   color: var(--text-primary);
   transform: translateY(-1px);
 }
+.credit-group {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.credit-group summary {
+  padding: 12px 0;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.credit-group summary:hover,
+.credit-group summary:focus-visible,
+.credit-group[open] summary,
+.credit-group a {
+  color: var(--accent);
+}
+.credit-group a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .credits-list {
   padding-left: 20px;
   margin-top: 10px;

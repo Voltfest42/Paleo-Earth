@@ -36,7 +36,7 @@ footer a { color:#a3eadf }
   <button id="borders" hidden aria-pressed="false">Borders</button>
   <button id="continents" hidden aria-pressed="false">Continents</button>
   <button id="prev" aria-label="Previous age">←</button>
-  <select id="ages" aria-label="Age in millions of years"></select>
+  <select id="ages" aria-label="Reconstruction age"></select>
   <button id="next" aria-label="Next age">→</button>
   <select id="view" aria-label="Projection"><option>Globe</option><option>Flat map</option></select>
 </header>
@@ -61,6 +61,8 @@ footer a { color:#a3eadf }
 <script type="module">
 const maps = __MAPS__;
 const ages = __AGES__;
+const recent = __RECENT__;
+const stepYears = age => !recent ? 1e6 : age <= .1 ? 100 : age <= .5 ? 1000 : 10000;
 const initial = __INITIAL__;
 const candidate = __CANDIDATE__;
 const reviews = __REVIEWS__;
@@ -72,7 +74,10 @@ __KEY_JS__
 const el = id => document.getElementById(id);
 const menu = el('ages'), view = el('view'), flat = el('flat');
 let comparison = 'temperature';
-const ageLabel = age => events[age] ? age + ' Ma · ' + events[age].name :
+const ageLabel = age => recent ?
+  (age === 0 ? 'Today' : (age < 1 ? Math.round(age*1000) + ' ka' : age + ' Ma') +
+    (age === .021 ? ' \u00b7 Last Glacial Maximum' : age > .12 ? ' \u00b7 Estimated' : '')) :
+  events[age] ? age + ' Ma · ' + events[age].name :
   age === .021 ? '21 ka \u00b7 Last Glacial Maximum' : age + ' Ma' +
   (series ? (reviews[age] ? ' · Reconstructed' : ' · Reference') :
    candidate ? (age === initial ? ' · Reconstructed' : ' · Source') : '');
@@ -98,7 +103,7 @@ function redraw(){
   if (reviews[age]) el('reviewLink').href = reviews[age];
   const isFlat = view.value === 'Flat map';
   flat.hidden = !isFlat;
-  if (isFlat) flat.src = maps[`textures/${mode}/deep_time/__TIER__/earth_diffuse___SIZE__k_${frameIds.get(age)}.jpg`];
+  if (isFlat) flat.src = maps[`textures/${mode}/__PERIOD__/__TIER__/earth_diffuse___SIZE__k_${frameIds.get(age)}.jpg`];
   el('borders').hidden = el('continents').hidden = !candidate || isFlat;
   for (const b of document.querySelectorAll('footer button')) b.hidden = isFlat;
   document.querySelector('footer span').textContent = isFlat ? 'Space to compare · Arrow keys to change age' :
@@ -108,6 +113,7 @@ function redraw(){
 try {
   const [{Globe}, config] = await Promise.all([import('review-globe'), import('review-config')]);
   config.setTextureQuality('__TIER__');
+  if (recent) config.configureRecentFrames(recent);
   globe = new Globe(el('scene'));
   globe._controls.autoRotateSpeed = 0;
   if (initial === .021) point(50,-49,3.35);
@@ -126,7 +132,9 @@ try {
   console.warn('Using flat maps',error);
   view.value = 'Flat map';
   view.disabled = true;
-  globe = {mapMode:'surface', setMapMode(next){this.mapMode=next; this.onMapChange(next,next)}};
+  globe = {mapMode:'surface', recentFrame:!!recent,
+           get estimatedFrame(){return !!recent && Number(menu.value) > .12},
+           setMapMode(next){this.mapMode=next; this.onMapChange(next,next)}};
 }
 initBaseMaps(globe);
 initViewMenus();
@@ -137,11 +145,13 @@ globe.onMapChange = (next, displayed, failed) => {
   mode = displayed;
   redraw();
 };
-if (initial === 0 && !candidate) globe.setMapMode(comparison);
-if (webgl) await globe.setMa(initial);
+if (recent || (initial === 0 && !candidate)) globe.setMapMode(recent ? 'topography' : comparison);
+if (webgl) await globe.setMa(initial,'direct',stepYears(initial));
 redraw();
 function changeAge(){
-  if (webgl) globe.setMa(Number(menu.value));
+  const age = Number(menu.value);
+  if (webgl) globe.setMa(age,'direct',stepYears(age));
+  else sync(mode,mode);
   redraw();
 }
 function step(offset){

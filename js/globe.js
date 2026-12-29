@@ -621,7 +621,7 @@ export class Globe {
     const recent = frame.year != null;
 
     // During playback skip samples the network can't keep up with. Finish
-    // the current triplet, then load only the newest requested sample.
+    // the current frame, then load only the newest requested sample.
     if (source === 'play' && recent && !scaleChanged && this._playBatch) {
       this._playBatch.latest = job;
       return this._playBatch.done;
@@ -875,7 +875,11 @@ export class Globe {
     return this._displayedMa;
   }
 
-  get estimatedSurface() {
+  get recentFrame() {
+    return this._displayedFrame?.year != null;
+  }
+
+  get estimatedFrame() {
     return this._displayedFrame?.estimated === true;
   }
 

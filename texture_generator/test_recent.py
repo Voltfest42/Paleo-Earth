@@ -30,9 +30,13 @@ class InputTests(TestCase):
             recent.bracket(27000, recent.AGES)  # Optional PMIP inputs stop at 26 ka.
         with self.assertRaises(ValueError):
             recent.sea_level(2580001)
+        # Both entry points must reject invalid dates before reading any grids.
+        run = object.__new__(recent.Reconstruction)
         for bad in (-1, 2580001, .021, True):
             with self.assertRaises(ValueError):
-                recent.Reconstruction.at(None, bad)
+                run.at(bad)
+            with self.assertRaises(ValueError):
+                run.geography(bad)
 
     def test_pleistocene_drivers(self):
         for age, expected in [(101000,-17.72), (120000,2.68), (140000,-118.88),
