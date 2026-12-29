@@ -217,16 +217,19 @@ def main():
             "tempC":     full_temp[ma],
         }
 
-    with open(CLIMATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(climate_continuous, f, indent=2)
-    print(f"Saved continuous climate dataset -> {CLIMATE_FILE}")
-
     # Update data/keyframes.json
     with open(KEYFRAMES_FILE, "r", encoding="utf-8") as f:
         keyframes = json.load(f)
 
     updated_count = 0
     for kf in keyframes:
+        if kf.get("climateOverride"):
+            climate_continuous[str(kf["ma"])] = kf["climateData"]
+            continue
+        # A fractional article anchor need not have an observation. Never
+        # attach a rounded whole-Ma value to a precise age (e.g. 129 ka).
+        if not float(kf["ma"]).is_integer():
+            continue
         ma = int(round(kf["ma"]))
         # Clamp to 0-540
         lookup_ma = max(0, min(540, ma))
@@ -236,6 +239,10 @@ def main():
             "tempC":     full_temp[lookup_ma],
         }
         updated_count += 1
+
+    with open(CLIMATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(climate_continuous, f, indent=2)
+    print(f"Saved continuous climate dataset -> {CLIMATE_FILE}")
 
     with open(KEYFRAMES_FILE, "w", encoding="utf-8") as f:
         json.dump(keyframes, f, indent=2)
@@ -252,7 +259,7 @@ def main():
         "end_ordovician_extinction", "cambrian_explosion", "early_cambrian"
     ]
     for kf in keyframes:
-        if kf["id"] in test_ids:
+        if kf["id"] in test_ids and "climateData" in kf:
             cd = kf["climateData"]
             print(f"{kf['label']:<26} {kf['ma']:>4} {cd['o2Percent']:>7.1f}% {cd['co2Ppm']:>9} {cd['tempC']:>9.1f}°")
     print("=" * 65)

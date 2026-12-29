@@ -1,21 +1,50 @@
 """Shared allowlist for the application texture package and staging upload."""
 
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "texture_generator"))
+from frames import FRAMES
+from recent_schedule import recent_years
+
+CONTINENTS = ("textures/continents_color_id", "textures/continents_outlines")
 SURFACE = "textures/surface"
+DEEP_SURFACE = f"{SURFACE}/deep_time"
+RECENT = f"{SURFACE}/recent"
 DIFFUSE_MAPS = ("textures/topography", "textures/temperature", "textures/rainfall")
 BORDERS = "textures/borders"
 TIERS = {"high": (4, 2), "medium": (2, 1), "low": (1, 1)}
 
 
-def texture_layout():
-    """Map each site-relative key to (format, pixel mode, width)."""
-    files = {}
+def surface_files(root, frame):
     for tier, (size, rough) in TIERS.items():
-        for frame in range(1, 110):
-            for channel in ("diffuse", "normal", "roughness"):
-                k = rough if channel == "roughness" else size
-                mode = "L" if channel == "roughness" else "RGB"
-                files[f"{SURFACE}/{tier}/earth_{channel}_{k}k_{frame}.jpg"] = ("JPEG", mode, k * 1024)
+        for channel in ("diffuse", "normal", "roughness"):
+            k = rough if channel == "roughness" else size
+            mode = "L" if channel == "roughness" else "RGB"
+            yield f"{root}/{tier}/earth_{channel}_{k}k_{frame}.jpg", ("JPEG", mode, k * 1024)
+
+
+def continent_files(frame, period="deep_time"):
+    """All quality settings share the 2K continent maps."""
+    for folder, channel in zip(CONTINENTS, ("id", "outline")):
+        yield f"{folder}/{period}/medium/earth_continent_{channel}_2k_{frame}.png", ("PNG", "RGBA", 2048)
+
+
+def texture_layout(frames=None):
+    """Map each site-relative key to (format, pixel mode, width)."""
+    rows = FRAMES.values() if frames is None else tuple(frames)
+    files = {}
+    if frames is None:
+        for year in recent_years():
+            files.update(surface_files(RECENT, f"{year:05d}bp"))
+            files.update(continent_files(f"{year:05d}bp", "recent"))
+    for row in rows:
+        frame = row["index"]
+        files.update(surface_files(DEEP_SURFACE, frame))
+        for tier, (size, _) in TIERS.items():
             for folder in DIFFUSE_MAPS:
-                files[f"{folder}/{tier}/earth_diffuse_{size}k_{frame}.jpg"] = ("JPEG", "RGB", size * 1024)
+                files[f"{folder}/deep_time/{tier}/earth_diffuse_{size}k_{frame}.jpg"] = ("JPEG", "RGB", size * 1024)
             files[f"{BORDERS}/{tier}/earth_borders_{size}k_{frame}.png"] = ("PNG", "RGBA", size * 1024)
+        files.update(continent_files(frame))
     return files

@@ -184,6 +184,19 @@ export class GaugeSet {
    * @param {{ o2Percent: number, co2Ppm: number, tempC: number }} data
    */
   updateGauges(data) {
+    if (!data) {
+      if (this._missing) return;
+      this._missing = true;
+      for (const [key, g] of Object.entries(this._gauges)) {
+        cancelAnimationFrame(g.rafId);
+        this._renderGauge(key);
+      }
+      return;
+    }
+    if (this._missing) {
+      this.setGaugesImmediate(data);
+      return;
+    }
     const map = { o2: data.o2Percent, co2: data.co2Ppm, temp: data.tempC };
     for (const [key, g] of Object.entries(this._gauges)) {
       g.target = map[key] ?? g.target;
@@ -213,6 +226,12 @@ export class GaugeSet {
   _renderGauge(key) {
     const g = this._gauges[key];
     const { def, fillEl, valueEl, barFillEl, barValueEl, current } = g;
+    if (this._missing) {
+      fillEl.setAttribute('stroke-dashoffset', ARC_LEN);
+      barFillEl.style.width = '0%';
+      valueEl.textContent = barValueEl.textContent = '—';
+      return;
+    }
 
     const fraction = Math.max(0, Math.min(1, (current - def.min) / (def.max - def.min)));
     const offset   = ARC_LEN * (1 - fraction);
@@ -235,6 +254,7 @@ export class GaugeSet {
 
   /** Set all gauges immediately without animation (for instant page load) */
   setGaugesImmediate(data) {
+    this._missing = false;
     const map = { o2: data.o2Percent, co2: data.co2Ppm, temp: data.tempC };
     for (const [key, g] of Object.entries(this._gauges)) {
       g.current = g.target = map[key] ?? g.current;

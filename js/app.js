@@ -4,23 +4,27 @@
  * Loads all data, initialises modules, wires events.
  *
  * Run locally with:
- *   python -m http.server 8000
- *   then open http://localhost:8000
+ *   python scripts/serve_local.py
+ *   then open the printed URL
  * (ES modules cannot be loaded from file:// in most browsers.)
  */
 
-import { DEV_MODE, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
-import { Globe    } from './globe.js?v=7';
-import { GaugeSet } from './gauges.js?v=2';
-import { Slider   } from './slider.js?v=3';
-import { initSamsungCanvasFix } from './samsungFix.js?v=3';
-import { Chat     } from './chat.js';
+import { DEV_MODE, configureFrames, configureRecentFrames, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
+import { Globe    } from './globe.js?v=10';
+import { GaugeSet } from './gauges.js?v=3';
+import { Slider   } from './slider.js?v=6';
+import { bindTimelineData } from './timeline.js';
+import { initSamsungCanvasFix } from './samsungFix.js?v=4';
+import { Chat     } from './chat.js?v=2';
 import { speak, stopAll, getPollyVoice, setPollyVoice, playStatic } from './tts.js';
-import { TourGuide } from './tour.js?v=7';
+import { TourGuide } from './tour.js?v=8';
 
 // ─── Data loading ──────────────────────────────────────────────────────────
 async function loadJSON(path) {
-  const res = await fetch(path);
+  // Local data files keep the same URLs across edits. Revalidate them together
+  // so new keyframes don't end up paired with old summaries or articles.
+  const local = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
+  const res = await fetch(path, { cache: local ? 'no-cache' : 'default' });
   if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
   return res.json();
 }
@@ -203,7 +207,7 @@ function initFullscreen() {
 
   // Escape key exits any fullscreen panel
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !document.getElementById('ageDialog').open) {
       if (panelLeft.classList.contains('fullscreen')) btnLeft.click();
       if (panelRight.classList.contains('fullscreen')) btnRight.click();
     }
@@ -417,7 +421,7 @@ async function main() {
   if (wikiTtsBtn) {
     wikiTtsBtn.addEventListener('click', () => {
       if (currentWikiText) {
-        if (DEV_MODE) {
+        if (DEV_MODE || keyframes.find(k => k.id === currentKeyframeId)?.staticAudio === false) {
           speak(currentWikiText, wikiTtsBtn);
         } else {
           const voice = getPollyVoice().toLowerCase();
@@ -433,11 +437,14 @@ async function main() {
   try {
     [keyframes, summaries, imageLibrary, climateTimeline, keyframeImages, wikiArticles] = await Promise.all([
       loadJSON(new URL('../data/keyframes.json', import.meta.url)),
-      loadJSON('data/summaries.json'),
+      loadJSON(new URL('../data/summaries.json', import.meta.url)),
       loadJSON('data/image-library.json').then(d => d.images || []),
       loadJSON(new URL('../data/climate.json', import.meta.url)).catch(() => null),
       loadJSON('data/keyframe-images.json').catch(() => ({})),
-      loadJSON('data/wiki.json').catch(() => ({})),
+      loadJSON(new URL('../data/wiki.json', import.meta.url)).catch(() => ({})),
+      loadJSON(new URL('../data/frames.json', import.meta.url)).then(configureFrames),
+      loadJSON(new URL('../data/recent-frames.json', import.meta.url)).then(configureRecentFrames)
+        .catch(err => console.warn('Recent surfaces unavailable, using the main schedule', err)),
     ]);
   } catch (err) {
     console.error('Failed to load data files:', err);
@@ -466,11 +473,8 @@ async function main() {
   });
 
   // Independent gauges share the same timeline on desktop and mobile.
-  const gauges = new GaugeSet(document.getElementById('gaugesContainer'));
-  for (const input of document.querySelectorAll('#gaugeOptions input')) {
-    input.checked = false;
-    input.addEventListener('change', () => gauges.setVisible(input.value, input.checked));
-  }
+  const gaugeContainer = document.getElementById('gaugesContainer');
+  const gauges = new GaugeSet(gaugeContainer);
   initViewMenus();
 
   // Continent Hover Raycasting
@@ -610,13 +614,11 @@ async function main() {
 
   // ── Wire slider events ──────────────────────────────────────────────────
 
-  // Continuous: update globe texture and climate gauges while dragging or playing
-  document.getElementById('appContainer').addEventListener('machange', e => {
-    const { ma, source } = e.detail;
-    globe.setMa(ma, source);
-    if (climateTimeline && climateTimeline[String(ma)]) {
-      gauges.updateGauges(climateTimeline[String(ma)]);
-    }
+  bindTimelineData({
+    slider, globe, gauges, chat, keyframes, climateTimeline, gaugeContainer,
+    container: document.getElementById('appContainer'),
+    sources: document.getElementById('timeSources'),
+    gaugeOptions: document.querySelectorAll('#gaugeOptions input')
   });
 
   // Real-time: update keyframe summary card immediately
@@ -626,15 +628,10 @@ async function main() {
 
     const summary = summaries[kf.id];
     if (summary) chat.setKeyframe(kf, summary);
-      renderWiki(kf.id);
-
-    if (kf.climateData) {
-      gauges.updateGauges(kf.climateData);
-    }
+    renderWiki(kf.id);
   });
 
-  // Settled: update chat thread context divider after dragging pauses
-    // Tab switching logic
+  // Tab switching logic
   document.querySelectorAll('.panel-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.panel-tab-btn').forEach(b => b.classList.remove('active'));
@@ -646,7 +643,7 @@ async function main() {
 
   document.getElementById('appContainer').addEventListener('keyframesettle', e => {
     const kf = e.detail.keyframe;
-    if (kf) chat.onKeyframeSettled(kf);
+    if (kf) chat.onKeyframeSettled({...kf, ma: e.detail.ma});
   });
 
   // --- Wiki Tab Renderer -----------------------------------------------------

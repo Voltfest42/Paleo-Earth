@@ -7,8 +7,8 @@
  * â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
  *
  * For local testing:
- *   python -m http.server 8000
- *   open http://localhost:8000
+ *   python scripts/serve_local.py
+ *   open the printed URL
  */
 
 // â”€â”€â”€ Mode switch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -38,16 +38,39 @@ export const MIN_MA = 0;
 export const MAX_MA = 540;
 
 // â”€â”€â”€ Texture manifest â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// All 109 diffuse texture frames at strict 5-million-year intervals (0 to 540 Ma).
-// Format: [index (1-109), ma (0-540)]
-export const TEXTURE_FRAMES = Array.from({ length: 109 }, (_, i) => [i + 1, i * 5]);
+// IDs are stable asset suffixes. Only manifest order encodes chronology.
+export let TEXTURE_FRAMES = [];
+export let TIMELINE_STOPS = [];
+export let SCRUB_STOPS = [];
+let background = [];
+let events = new Map();
 
-/**
- * Build texture file paths for a given frame entry.
- * @param {number} index  — texture sequence index (1-109)
- * @param {number} ma     — age in millions of years (0-540)
- * @returns {string}
- */
+export function configureFrames(rows) {
+  const ids = new Set();
+  for (const [i, row] of rows.entries()) {
+    if (!Number.isInteger(row.index) || row.index <= 0 || ids.has(row.index) ||
+        !Number.isFinite(row.ma) || (i && rows[i - 1].ma >= row.ma) ||
+        (row.holdMs != null && (!Number.isFinite(row.holdMs) || row.holdMs < 0))) {
+      throw new Error('Invalid or unsorted texture frame at position ' + i);
+    }
+    ids.add(row.index);
+  }
+  if (rows[0]?.ma !== MIN_MA || rows.at(-1)?.ma !== MAX_MA || rows[0].event || rows.at(-1).event) {
+    throw new Error('Incomplete texture frame manifest');
+  }
+  TEXTURE_FRAMES = rows;
+  background = rows.filter(row => !row.event);
+  events = new Map(rows.filter(row => row.event).map(row => [row.ma, row]));
+  const integers = Array.from({length: MAX_MA - MIN_MA + 1}, (_, i) => MIN_MA + i);
+  TIMELINE_STOPS = [...new Set([...integers, ...rows.map(row => row.ma)])].sort((a, b) => a - b);
+  // Fractional events are reached explicitly or during a playback crossing.
+  SCRUB_STOPS = TIMELINE_STOPS.filter(ma => Number.isInteger(ma) || !events.has(ma));
+}
+
+export function formatAge(ma) {
+  return ma > 0 && ma < 1 ? `${Number((ma * 1000).toFixed(3))} ka` : `${ma} Ma`;
+}
+
 // Texture Quality State
 // Detect mobile client to set appropriate default texture tier
 const isMobile = typeof window !== 'undefined' && 
@@ -64,7 +87,7 @@ export function getTextureQuality() {
   return ACTIVE_TEXTURE_QUALITY;
 }
 
-// Each globe layer owns its quality folders.
+// Each base map groups numbered frames and dates in years BP separately.
 export const SURFACE_ROOT = 'textures/surface';
 export const MAP_ROOTS = {
   surface: SURFACE_ROOT,
@@ -79,10 +102,14 @@ const QUALITY_RES_MAP = {
   low: { surface: '1k', rough: '1k', borders: '1k' }
 };
 
+function textureFolder(root, index) {
+  return root + (String(index).endsWith('bp') ? '/recent' : '/deep_time');
+}
+
 function surfacePath(channel, index, root = SURFACE_ROOT) {
   const tier = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY];
   const res = channel === 'roughness' ? tier.rough : tier.surface;
-  return `${root}/${ACTIVE_TEXTURE_QUALITY}/earth_${channel}_${res}_${index}.jpg`;
+  return `${textureFolder(root, index)}/${ACTIVE_TEXTURE_QUALITY}/earth_${channel}_${res}_${index}.jpg`;
 }
 
 export function diffusePath(index, ma) {
@@ -110,11 +137,12 @@ export function bordersPath(index, ma) {
   return `${BORDERS_ROOT}/${ACTIVE_TEXTURE_QUALITY}/earth_borders_${res}_${index}.png`;
 }
 
+// The 2K continent data is shared across all three globe quality settings.
 export function continentIdPath(index, ma) {
-  return "textures/continents_color_id/earth_continent_id_2k_" + index + ".png";
+  return textureFolder('textures/continents_color_id', index) + '/medium/earth_continent_id_2k_' + index + '.png';
 }
 export function continentOutlinePath(index, ma) {
-  return "textures/continents_outlines/earth_continent_outline_2k_" + index + ".png";
+  return textureFolder('textures/continents_outlines', index) + '/medium/earth_continent_outline_2k_' + index + '.png';
 }
 
 export const CONTINENT_COLORS = {
@@ -137,18 +165,72 @@ export const CONTINENT_COLORS = {
 // Backwards compatibility alias
 export const texturePath = diffusePath;
 
-/**
- * Find the discrete texture frame for a given Ma value.
- * Hard jumps occur at the 2.5 Ma midpoint (e.g. 0-2 Ma -> 0 Ma, 3-7 Ma -> 5 Ma).
- *
- * @param {number} ma  — current slider value in Ma
- * @returns {{ index: number, ma: number }}
- */
+// Exact event stops never extend into surrounding background ages. Break
+// a midpoint tie toward the older frame, preserving the original behaviour.
 export function getFrameForMa(ma) {
-  const clampedMa = Math.min(MAX_MA, Math.max(MIN_MA, Number(ma) || 0));
-  const snappedMa = Math.round(clampedMa / 5) * 5;
-  const index     = (snappedMa / 5) + 1;
-  return { index, ma: snappedMa };
+  const age = Math.min(MAX_MA, Math.max(MIN_MA, Number(ma) || 0));
+  if (events.has(age)) return events.get(age);
+  if (!background.length) throw new Error('Texture frames have not been loaded');
+  let lo = 0, hi = background.length - 1;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (age < (background[mid].ma + background[mid + 1].ma) / 2) hi = mid;
+    else lo = mid + 1;
+  }
+  return background[lo];
+}
+
+export function adjacentFrame(ma, forward) {
+  const pos = TEXTURE_FRAMES.findIndex(frame => frame.ma === ma);
+  return pos < 0 ? undefined : TEXTURE_FRAMES[pos + (forward ? 1 : -1)];
+}
+
+// These are surface samples only. Keep the public age, event stops, climate
+// readings and numbered deep-time assets independent of the sampling rate.
+const recentSchedules = new Map();
+export function configureRecentFrames({yearsBP, coarseBP}) {
+  for (const dates of [yearsBP, coarseBP]) {
+    if (!Array.isArray(dates) || dates[0] !== 0 || dates.at(-1) !== 2580000 ||
+        dates.some((y, i) => !Number.isInteger(y) || (i && y <= dates[i-1]))) {
+      throw new Error('Invalid recent surface dates');
+    }
+  }
+  const years = new Set(yearsBP), coarse = new Set(coarseBP);
+  for (let year = 0; year <= 500000; year += year < 32000 ? 1000 : year < 120000 ? 2000 : 10000) {
+    if (!years.has(year)) throw new Error('Missing recent surface at ' + year + ' BP');
+  }
+  if ([21000,100000,120000,500000].some(y => !coarse.has(y)) ||
+      coarseBP.some((y, i) => !years.has(y) || (y !== 21000 && y % 10000) || (i && y - coarseBP[i-1] > 50000)) ||
+      yearsBP.some(y => y > 500000 && !coarse.has(y))) {
+    throw new Error('Invalid coarse surface dates');
+  }
+  const all = yearsBP.map(year => ({
+    year, ma: year / 1e6, index: String(year).padStart(5, '0') + 'bp', estimated: year > 120000
+  }));
+  // Limit both the visible sample and the one-frame lookahead to this scale.
+  recentSchedules.set(10000, all.filter(f => coarse.has(f.year)));
+  recentSchedules.set(1000, all.filter(f => f.year <= 500000 && f.year % 1000 === 0));
+  recentSchedules.set(100, all.filter(f => f.year <= 100000));
+}
+
+export function recentSurfaceAges(stepYears) {
+  return recentSchedules.get(stepYears)?.map(frame => frame.ma) ?? [];
+}
+
+// Resolve foreground and lookahead together so the latter cannot accidentally
+// walk the fine series during a coarser traversal. Midpoint ties go older.
+export function texturePlan(ma, mode, stepYears, forward) {
+  const schedule = mode === 'surface' && recentSchedules.get(stepYears);
+  if (schedule && ma >= 0 && ma <= schedule.at(-1).ma) {
+    const year = Math.round(ma * 1e6);
+    let i = 0;
+    while (i + 1 < schedule.length && year * 2 >= schedule[i].year + schedule[i+1].year) i++;
+    return {frame: schedule[i], next: schedule[i + (forward ? 1 : -1)]};
+  }
+  const frame = getFrameForMa(ma);
+  const next = adjacentFrame(frame.ma, forward);
+  // The legacy event at 21 ka isn't visited in a recent surface view.
+  return {frame, next: schedule && next?.ma === .021 ? undefined : next};
 }
 
 // â”€â”€â”€ Keyframe detection threshold â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -187,8 +269,8 @@ export const GLOBE_BORDERS_COLOR = 0xffffff;
 // --- Geologic Time Scale Periods -----------------------------------------
 // Used for the visual time bar above the slider. Values map exactly to the 0-540 Ma scale.
 export const GEOLOGIC_PERIODS = [
-  { id: 'Q',  name: 'Quaternary',    start: 0,      end: 2.6,    color: '249, 249, 127' },
-  { id: 'N',  name: 'Neogene',       start: 2.6,    end: 23.0,   color: '255, 230, 25' },
+  { id: 'Q',  name: 'Quaternary',    start: 0,      end: 2.58,   color: '249, 249, 127' },
+  { id: 'N',  name: 'Neogene',       start: 2.58,   end: 23.0,   color: '255, 230, 25' },
   { id: 'Pg', name: 'Paleogene',     start: 23.0,   end: 66.0,   color: '253, 167, 95' },
   { id: 'K',  name: 'Cretaceous',    start: 66.0,   end: 145.0,  color: '127, 198, 78' },
   { id: 'J',  name: 'Jurassic',      start: 145.0,  end: 201.3,  color: '52, 178, 201' },

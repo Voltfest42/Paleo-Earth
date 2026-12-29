@@ -1,327 +1,343 @@
 /**
- * slider.js — Time slider with animation playback, keyframe detection, and marker overlay
- *
- * Emits two custom events on the container element:
- *   'machange'       — fires continuously while dragging or playing; detail: { ma }
- *   'keyframechange' — fires immediately when crossing into new keyframe; detail: { keyframe }
- *   'keyframesettle' — fires after dragging or playing pauses; detail: { keyframe }
+ * The selected age is independent of the visible time window, educational
+ * keyframe and globe texture. All event payloads keep the public Ma unit.
  */
-
 import {
-  MIN_MA,
-  MAX_MA,
-  SLIDER_DEBOUNCE_MS,
-  SLIDER_PLAY_DURATION_SEC,
-  PERIOD_SNAP_RADIUS,
-  EVENT_SNAP_RADIUS,
-  GEOLOGIC_PERIODS,
+  SLIDER_DEBOUNCE_MS, SLIDER_PLAY_DURATION_SEC, EVENT_SNAP_RADIUS,
+  GEOLOGIC_PERIODS, TEXTURE_FRAMES, TIMELINE_STOPS, SCRUB_STOPS, formatAge
 } from './config.js';
+import {
+  SCALES, timeWindow, contains, nearest, nextStop, recentContext,
+  ageFromText, ageLabel, stepLabel, scaleForDate
+} from './timeline.js';
+
+const byId = id => document.getElementById(id);
+
+export function nearestStop(value, range) {
+  const {stops, grid} = range ?? {stops: TIMELINE_STOPS, grid: SCRUB_STOPS};
+  return stops.includes(value) ? value : nearest(value, grid);
+}
 
 export class Slider {
-  /**
-   * @param {HTMLElement}  container      — the slider section / app container element
-   * @param {HTMLElement}  inputEl        — the <input type="range"> element
-   * @param {HTMLElement}  trackOverlay   — the marker overlay div
-   * @param {HTMLElement}  maLabel        — displays "0 Ma" etc.
-   * @param {HTMLElement}  periodLabel    — displays period name
-   * @param {HTMLElement}  eraLabel       — topbar label "Holocene · 0 Ma"
-   * @param {object[]}     keyframes      — keyframes.json array
-   * @param {HTMLElement}  [playBtn]      — optional play/pause button element
-   */
   constructor(container, inputEl, trackOverlay, maLabel, periodLabel, eraLabel, keyframes, playBtn = null) {
-    this._container     = container;
-    this._input         = inputEl;
-    this._overlay       = trackOverlay;
-    this._maLabel       = maLabel;
-    this._periodLabel   = periodLabel;
-    this._eraLabel      = eraLabel;
-    this._keyframes     = keyframes;
-    this._playBtn       = playBtn;
-    this._debounceTimer = null;
-    this._currentMa     = 0;
-    this._playMa        = 0;
+    this._container = container;
+    this._input = inputEl;
+    this._overlay = trackOverlay;
+    this._maLabel = maLabel;
+    this._periodLabel = periodLabel;
+    this._eraLabel = eraLabel;
+    this._keyframes = keyframes;
+    this._buttons = [[playBtn, 1], [byId('sliderPresentBtn'), -1]];
+    this._currentMa = 0;
     this._activeKeyframe = null;
-
-    // Animation state
-    this._isPlaying          = false;
-    this._playAnimId         = null;
-    this._lastPlayTimestamp  = null;
-    this._playDurationSec    = SLIDER_PLAY_DURATION_SEC;
-
-    // Force input element reset on init
-    this._input.value = '0';
+    this._isPlaying = false;
+    this._playDurationSec = SLIDER_PLAY_DURATION_SEC;
+    this._input.step = 'any';
     this._input.setAttribute('autocomplete', 'off');
 
-    this._buildGeologicTimeBar();
-    this._buildMarkers();
+    this._shortcuts = [];
+    for (const frame of TEXTURE_FRAMES) {
+      if (!frame.shortcut) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'frame-shortcut';
+      button.addEventListener('click', () => this.setMa(this._currentMa === frame.ma ? 0 : frame.ma));
+      this._maLabel.parentElement.appendChild(button);
+      this._shortcuts.push({ button, frame });
+    }
+
+    this._initControls();
+    this._configureScale(0);
     this._attach();
-    this._initPlayButton();
-    this._update(0); // initial render
+    this._input.value = '0';
+    this._update(0);
   }
 
-  // ── Marker overlay ────────────────────────────────────────────────────
-  _buildGeologicTimeBar() {
-    const barEl = document.getElementById('geologicTimeBar');
-    if (!barEl || !GEOLOGIC_PERIODS) return;
-    
-    // Clear existing (if any)
-    barEl.innerHTML = '';
-    
-    // The total time span is MAX_MA (540). The slider maps 0 to the left and 540 to the right.
-    const totalMa = MAX_MA - MIN_MA;
-    
-    GEOLOGIC_PERIODS.forEach(period => {
-      const block = document.createElement('div');
-      block.className = 'period-block';
-      
-      const duration = period.end - period.start;
-      const frac = duration / totalMa;
-      
-      // Align period boundaries with the actual travel span of the slider thumb center.
-      // The range input insets the thumb center by --slider-thumb-radius on both ends,
-      // and .geologic-time-bar has a 1px border on each end.
-      if (period.start === MIN_MA || period.end === MAX_MA) {
-        block.style.width = `calc((100% - (var(--slider-thumb-radius, 8px) - 1px) * 2) * ${frac} + (var(--slider-thumb-radius, 8px) - 1px))`;
-      } else {
-        block.style.width = `calc((100% - (var(--slider-thumb-radius, 8px) - 1px) * 2) * ${frac})`;
-      }
-      block.dataset.periodColor = period.color;
-      block.style.backgroundColor = `rgba(${period.color}, 0.25)`;
-      block.textContent = period.id;
-      block.title = `${period.name} (${period.start} - ${period.end} Ma)`;
-      
-      // Click interaction: jump to the middle of the period
-      block.addEventListener('click', () => {
-        const middleMa = Math.round((period.start + period.end) / 2);
-        this._input.value = middleMa;
-        
-        // Emulate typical input event dispatching so the slider instantly snaps and updates
-        this._input.dispatchEvent(new Event('input', { bubbles: true }));
-        this._input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      
-      barEl.appendChild(block);
+  get currentMa() { return this._currentMa; }
+  get activeKeyframe() { return this._activeKeyframe; }
+  get scaleIndex() { return this._scaleIndex; }
+
+  _initControls() {
+    for (const [button, direction] of this._buttons) {
+      button?.addEventListener('click', () => this.togglePlay(direction));
+    }
+    const select = byId('timeScale');
+    if (!select) return;
+    SCALES.forEach((s,i) => {
+      const option = document.createElement('option');
+      option.value = String(i);
+      option.textContent = s.label;
+      select.appendChild(option);
     });
+    select.addEventListener('change', () => this.setScale(Number(select.value)));
+    byId('timelineOut').addEventListener('click', () => this.setScale(this._scaleIndex-1));
+    byId('timelineIn').addEventListener('click', () => this.setScale(this._scaleIndex+1));
+    byId('timelineOverview').addEventListener('click', () => this.setScale(0));
+    const miniature = byId('timelineOverview').querySelector('.time-miniature');
+    miniature.style.backgroundImage = 'linear-gradient(to left,' + GEOLOGIC_PERIODS.map(p =>
+      'rgb(' + p.color + ') ' + (p.start / SCALES[0].max * 100) + '% ' +
+      (p.end / SCALES[0].max * 100) + '%').join(',') + ')';
+
+    const dialog = byId('ageDialog'), amount = byId('ageAmount');
+    const unit = byId('ageUnit'), error = byId('ageError');
+    this._maLabel.addEventListener('click', () => {
+      this.pause();
+      const years = Math.round(this.currentMa * 1e6);
+      unit.value = years >= 1e6 ? 'Ma' : years >= 1000 ? 'ka' : 'years';
+      amount.value = String(years / (unit.value === 'Ma' ? 1e6 : unit.value === 'ka' ? 1000 : 1));
+      error.textContent = '';
+      dialog.showModal();
+      amount.select();
+    });
+    byId('ageCancel').addEventListener('click', () => dialog.close());
+    byId('ageForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const ma = ageFromText(amount.value, unit.value);
+      if (ma === null) {
+        error.textContent = 'Enter a whole number of years, or a decimal age in ka or Ma, within the timeline.';
+        amount.focus();
+        return;
+      }
+      dialog.close();
+      this.setMa(ma, scaleForDate(ma, this._scaleIndex));
+    });
+  }
+
+  _configureScale(index) {
+    this._scaleIndex = index;
+    const range = this._range = timeWindow(SCALES[index]);
+    this._input.min = String(range.min);
+    this._input.max = String(range.max);
+    this._buildGeologicTimeBar();
+    this._buildMarkers();
+    const select = byId('timeScale');
+    if (!select) return;
+    select.value = String(index);
+    byId('timelineOut').disabled = index === 0;
+    byId('timelineIn').disabled = index === SCALES.length - 1;
+    const overview = byId('timelineOverview');
+    overview.hidden = index === 0;
+    overview.style.setProperty('--extent', (range.span / SCALES[0].max * 100) + '%');
+    byId('timeStep').textContent = 'Step · ' + stepLabel(range.stepYears);
+    const axis = byId('sliderAxis');
+    const ticks = index === 0 ? 2 : 5;
+    axis.replaceChildren();
+    for (let i = 0; i <= ticks; i++) {
+      const tick = document.createElement('span');
+      tick.textContent = ageLabel(Number((range.max - range.span*i/ticks).toFixed(6)));
+      axis.appendChild(tick);
+    }
+  }
+
+  setScale(index) {
+    if (!SCALES[index] || this._scaleIndex === index) return;
+    const {min, max} = SCALES[index];
+    this.setMa(Math.max(min, Math.min(max, this._currentMa)), index);
+  }
+
+  _buildGeologicTimeBar() {
+    const bar = byId('geologicTimeBar');
+    if (!bar) return;
+    // Keep the Samsung browser's canvas when the periods are rebuilt.
+    bar.querySelectorAll('.period-block').forEach(el => el.remove());
+    const {bands, span, min, max} = this._range;
+    for (const period of bands) {
+      const block = document.createElement('button');
+      block.type = 'button';
+      block.className = 'period-block';
+      const frac = (period.end - period.start)/span;
+      const edges = Number(period.start === min) + Number(period.end === max);
+      const inset = '(var(--slider-thumb-radius, 8px) - 1px)';
+      block.style.width = 'calc((100% - ' + inset + ' * 2) * ' + frac + ' + ' + inset + ' * ' + edges + ')';
+      block.dataset.periodColor = period.color;
+      block.style.backgroundColor = 'rgba(' + period.color + ', 0.25)';
+      block.textContent = this._scaleIndex && frac > .17 ? period.name : period.id;
+      block.title = period.name + ' (' + ageLabel(period.end) + ' – ' + ageLabel(period.start) + ')';
+      block.setAttribute('aria-label', 'Jump to ' + block.title);
+      block.addEventListener('click', () => {
+        const middle = (period.start + period.end)/2;
+        const target = nearestStop(middle, this._range);
+        this.setMa(target >= period.start && target <= period.end ? target : middle);
+      });
+      bar.appendChild(block);
+    }
+    bar.dispatchEvent(new Event('bandschange'));
   }
 
   _buildMarkers() {
-    this._overlay.innerHTML = '';
-    const total = MAX_MA - MIN_MA;
-
+    this._overlay.replaceChildren();
+    this._markers = [];
     for (const kf of this._keyframes) {
-      const pct = (kf.ma / total) * 100;
-      const el  = document.createElement('div');
-      el.className = `slider-marker${kf.type === 'event' ? ' event' : ''}`;
-      el.style.right = `${pct}%`;
-      el.title = `${kf.label} (${kf.ma} Ma)`;
-
-      // Tooltip on hover
-      el.addEventListener('mouseenter', () => this._showTooltip(kf, el));
-      el.addEventListener('mouseleave', () => this._hideTooltip());
-
-      // Click marker to jump directly
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.setMa(kf.ma);
-      });
-
+      if (!contains(this._range, kf.ma)) continue;
+      const pct = (kf.ma - this._range.min) / this._range.span * 100;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'slider-marker' + (kf.type === 'event' ? ' event' : '');
+      // Leave the drag handle usable when a marker is too close to an endpoint.
+      if (pct > 1 && pct < 99) el.className += ' selectable';
+      el.style.right = pct + '%';
+      el.title = kf.label + ' (' + ageLabel(kf.ma) + ')';
+      el.setAttribute('aria-label', 'Jump to ' + el.title);
+      el.addEventListener('click', () => this.setMa(kf.ma));
       this._overlay.appendChild(el);
+      this._markers.push({kf, el});
     }
   }
 
-  _showTooltip(kf, anchor) {
-    this._removeTooltip();
-    const tip = document.createElement('div');
-    tip.className = 'slider-tooltip';
-    tip.textContent = `${kf.label} · ${kf.ma} Ma`;
-    tip.style.cssText = `
-      position:absolute; bottom:calc(100% + 6px); left:50%;
-      transform:translateX(-50%);
-      background:rgba(13,20,32,0.95); color:#e8edf5;
-      font-size:10px; white-space:nowrap; padding:4px 8px;
-      border-radius:4px; border:1px solid rgba(255,255,255,0.1);
-      pointer-events:none; z-index:20;
-    `;
-    anchor.style.position = 'absolute';
-    anchor.appendChild(tip);
-    this._tooltip = tip;
-  }
-
-  _hideTooltip()  { this._removeTooltip(); }
-  _removeTooltip() {
-    if (this._tooltip) { this._tooltip.remove(); this._tooltip = null; }
-  }
-
-  // ── Input wiring ──────────────────────────────────────────────────────
   _attach() {
-    this._input.min  = String(MIN_MA);
-    this._input.max  = String(MAX_MA);
-    this._input.step = '1';
-
-    // If user touches or drags the slider, pause automatic playback
-    this._input.addEventListener('pointerdown', () => this.pause());
-    this._input.addEventListener('keydown', () => this.pause());
-
-    this._input.addEventListener('input', () => {
+    const input = this._input;
+    input.addEventListener('pointerdown', () => this.pause());
+    input.addEventListener('keydown', e => {
+      const delta = {ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1}[e.key];
+      const {stops, min, max} = this._range;
+      if (delta) this.setMa(nextStop(this.currentMa, delta, stops));
+      else if (e.key === 'Home') this.setMa(min);
+      else if (e.key === 'End') this.setMa(max);
+      else return;
+      e.preventDefault();
+    });
+    input.addEventListener('input', () => {
       this.pause();
-      const ma = parseInt(this._input.value, 10) || 0;
-      this._currentMa = ma;
-      this._playMa    = ma;
-      this._update(ma);
-
-      // Fire continuous ma event for globe texture updates (source: drag)
-      this._container.dispatchEvent(new CustomEvent('machange', { detail: { ma, source: 'drag' }, bubbles: true }));
-
-      // Immediate real-time keyframe update (updates summary card & gauges instantaneously)
-      this._detectKeyframe(ma);
-
-      // Debounce settle event (for chat conversation context divider)
+      const ma = nearestStop(Number(input.value), this._range);
+      this._setSliderValue(ma, 'drag');
       clearTimeout(this._debounceTimer);
-      this._debounceTimer = setTimeout(() => {
-        if (this._activeKeyframe) {
-          this._container.dispatchEvent(
-            new CustomEvent('keyframesettle', { detail: { keyframe: this._activeKeyframe }, bubbles: true })
-          );
-        }
-      }, SLIDER_DEBOUNCE_MS);
+      this._debounceTimer = setTimeout(() => this._settle(), SLIDER_DEBOUNCE_MS);
     });
-
-    // When dragging completes (mouse/touch released)
-    this._input.addEventListener('change', () => {
-      const ma = parseInt(this._input.value, 10) || 0;
-      this._container.dispatchEvent(new CustomEvent('machange', { detail: { ma, source: 'settle' }, bubbles: true }));
+    input.addEventListener('change', () => {
+      input.value = String(this.currentMa);
+      this._emit('machange', { ma: this.currentMa, source: 'settle' });
     });
   }
 
-  // ── Play / Pause animation ────────────────────────────────────────────
-  _initPlayButton() {
-    if (!this._playBtn) return;
-
-    this._playBtn.addEventListener('click', () => {
-      this.togglePlay();
-    });
+  _emit(name, detail) {
+    this._container.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
   }
 
-  togglePlay() {
-    if (this._isPlaying) {
-      this.pause();
-    } else {
-      this.play();
+  _settle() {
+    if (this._activeKeyframe) {
+      this._emit('keyframesettle', {keyframe: this._activeKeyframe, ma: this.currentMa});
     }
   }
 
-  play() {
-    if (this._isPlaying) return;
+  setMa(ma, index = this._scaleIndex) {
+    this.pause();
+    clearTimeout(this._debounceTimer);
+    const value = Number(ma);
+    if (!Number.isFinite(value)) return;
+    if (!contains(SCALES[index], value)) index = 0;
+    if (index !== this._scaleIndex) this._configureScale(index);
+    const {min, max} = this._range;
+    this._setSliderValue(Math.min(max, Math.max(min, value)), 'direct');
+    this._settle();
+  }
+
+  reset() { this.setMa(0, 0); }
+
+  togglePlay(direction = 1) {
+    if (this._isPlaying && direction === this._direction) this.pause();
+    else this.play(direction);
+  }
+
+  play(direction = 1) {
+    if (this._isPlaying && direction === this._direction) return;
+    this.pause();
+    clearTimeout(this._debounceTimer);
+    this._direction = direction;
     this._isPlaying = true;
     this._updatePlayButtonUI();
 
-    // If we are at the very end, restart from beginning
-    if (this._currentMa >= MAX_MA) {
-      this._playMa = 0;
-      this._setSliderValue(0, 'play');
-    } else {
-      this._playMa = this._currentMa;
-    }
-
+    const {min, max, span, holds} = this._range;
+    const past = direction > 0;
+    const start = past ? min : max, end = past ? max : min;
+    if (this.currentMa === end) this._setSliderValue(start, 'play');
+    let position = this.currentMa, holdUntil = 0;
+    const stops = past ? holds : holds.slice().reverse();
+    const rate = direction * span / (this._playDurationSec * 1000);
     this._lastPlayTimestamp = performance.now();
 
-    const step = (timestamp) => {
+    const step = timestamp => {
       if (!this._isPlaying) return;
-
-      const deltaMs = timestamp - this._lastPlayTimestamp;
+      const elapsed = Math.max(0, timestamp - Math.max(holdUntil, this._lastPlayTimestamp));
       this._lastPlayTimestamp = timestamp;
-
-      const maPerMs = (MAX_MA - MIN_MA) / (this._playDurationSec * 1000);
-      this._playMa += deltaMs * maPerMs;
-
-      if (this._playMa >= MAX_MA) {
-        this._playMa = MAX_MA;
-        this._setSliderValue(MAX_MA, 'play');
-        this.pause();
-        return;
+      if (timestamp >= holdUntil) {
+        const next = position + elapsed * rate;
+        // Test the unsnapped interval in either direction. A slow frame can
+        // cross the entire event, even before the first normal step.
+        const stop = stops.find(f => (f.ma-position)*direction > 0);
+        if (stop && (next-stop.ma)*direction >= 0) {
+          position = stop.ma;
+          holdUntil = timestamp + stop.holdMs;
+          if (position !== this.currentMa) this._setSliderValue(position, 'play');
+        } else if ((next-end)*direction >= 0) {
+          if (end !== this.currentMa) this._setSliderValue(end, 'play');
+          this.pause();
+          return;
+        } else {
+          position = next;
+          const age = nearestStop(position, this._range);
+          if ((age-this.currentMa)*direction > 0 && (!stop || (age-stop.ma)*direction < 0)) {
+            this._setSliderValue(age, 'play');
+          }
+        }
       }
-
-      this._setSliderValue(this._playMa, 'play');
       this._playAnimId = requestAnimationFrame(step);
     };
-
     this._playAnimId = requestAnimationFrame(step);
   }
 
   pause() {
     if (!this._isPlaying) return;
     this._isPlaying = false;
-    if (this._playAnimId) {
-      cancelAnimationFrame(this._playAnimId);
-      this._playAnimId = null;
-    }
+    cancelAnimationFrame(this._playAnimId);
     this._updatePlayButtonUI();
-
-    // Trigger settle event when playback stops
-    if (this._activeKeyframe) {
-      this._container.dispatchEvent(
-        new CustomEvent('keyframesettle', { detail: { keyframe: this._activeKeyframe }, bubbles: true })
-      );
-    }
+    this._settle();
   }
 
   _updatePlayButtonUI() {
-    if (!this._playBtn) return;
-    const playIcon  = this._playBtn.querySelector('#playIcon');
-    const pauseIcon = this._playBtn.querySelector('#pauseIcon');
-    if (playIcon && pauseIcon) {
-      playIcon.style.display  = this._isPlaying ? 'none' : 'block';
-      pauseIcon.style.display = this._isPlaying ? 'block' : 'none';
-    }
-    this._playBtn.classList.toggle('playing', this._isPlaying);
-    this._playBtn.title = this._isPlaying ? 'Pause timeline animation' : 'Play timeline animation';
-  }
-
-  _setSliderValue(maFloat, source = 'drag') {
-    const ma = Math.round(maFloat);
-    if (ma !== this._currentMa) {
-      this._currentMa   = ma;
-      this._input.value = String(ma);
-      this._update(ma);
-      this._container.dispatchEvent(new CustomEvent('machange', { detail: { ma, source }, bubbles: true }));
-      this._detectKeyframe(ma);
+    for (const [button, direction] of this._buttons) {
+      if (!button) continue;
+      const active = this._isPlaying && this._direction === direction;
+      button.classList.toggle('playing', active);
+      button.title = active ? 'Pause playback' : direction > 0 ? 'Play toward the past' : 'Play toward today';
+      button.setAttribute('aria-label', button.title);
     }
   }
 
-  // ── Label update ──────────────────────────────────────────────────────
+  _setSliderValue(ma, source) {
+    this._currentMa = ma;
+    this._input.value = String(ma);
+    const previous = this._activeKeyframe;
+    this._update(ma);
+    this._emit('machange', { ma, source, direction: source === 'play' ? this._direction : undefined });
+    if (this._activeKeyframe && this._activeKeyframe !== previous) {
+      this._emit('keyframechange', { keyframe: this._activeKeyframe, ma });
+    }
+  }
+
   _update(ma) {
-    this._maLabel.textContent = `${ma} Ma`;
-
-    // Find the best keyframe for the current Ma
-    const kf = this._findBestKeyframe(ma);
-    if (kf) {
-      const name = kf.type === 'event' ? kf.label : (kf.period || kf.label);
-      this._periodLabel.textContent = name;
-      if (this._eraLabel) {
-        this._eraLabel.textContent = `${kf.type === 'event' ? kf.label : kf.period} · ${ma} Ma`;
-      }
+    this._maLabel.textContent = ageLabel(ma);
+    this._maLabel.setAttribute('aria-label', ageLabel(ma) + ' · Go to an age');
+    this._input.setAttribute('aria-valuetext', ma === 0 ? 'Today' :
+      Math.round(ma * 1e6).toLocaleString('en-US') + ' years ago');
+    for (const {button, frame} of this._shortcuts) {
+      const active = frame.ma === ma;
+      button.hidden = !contains(this._range, frame.ma);
+      button.textContent = active ? 'Today' : frame.shortcut + ' · ' + formatAge(frame.ma);
+      button.title = active ? 'Return to the present' :
+        (this._keyframes.find(k => k.id === frame.event)?.label || frame.shortcut)
+        + ' (' + formatAge(frame.ma) + ')';
     }
 
-    // Highlight active marker
-    const markers = this._overlay.querySelectorAll('.slider-marker');
-    markers.forEach((m, i) => {
-      const markerKf = this._keyframes[i];
-      const radius = markerKf.snapRadius !== undefined
-        ? markerKf.snapRadius
-        : (markerKf.type === 'event' ? EVENT_SNAP_RADIUS : PERIOD_SNAP_RADIUS);
-      m.classList.toggle('active', Math.abs(markerKf.ma - ma) <= radius);
-    });
-  }
-
-  // ── Keyframe detection ────────────────────────────────────────────────
-  _detectKeyframe(ma) {
-    const best = this._findBestKeyframe(ma);
-
-    if (best && best !== this._activeKeyframe) {
-      this._activeKeyframe = best;
-      this._container.dispatchEvent(
-        new CustomEvent('keyframechange', { detail: { keyframe: best }, bubbles: true })
-      );
+    const kf = this._activeKeyframe = this._findBestKeyframe(ma);
+    if (kf) {
+      const band = this._range.bands.find(b => b.start <= ma && ma <= b.end);
+      const name = kf.type === 'event' ? kf.label : band?.name || kf.period || kf.label;
+      this._periodLabel.textContent = name;
+      this._periodLabel.title = name;
+      if (this._eraLabel) this._eraLabel.textContent = name + ' · ' + ageLabel(ma);
+    }
+    for (const marker of this._markers) {
+      marker.el.classList.toggle('active', marker.kf === kf);
     }
   }
 
@@ -339,6 +355,10 @@ export class Slider {
       }
     }
     if (bestEvent) return bestEvent;
+
+    const context = recentContext(ma);
+    const recent = context && this._keyframes.find(kf => kf.id === context);
+    if (recent) return recent;
 
     // 2. Determine which geologic period (from GEOLOGIC_PERIODS) contains `ma`,
     //    so period transitions align with the true ICS boundaries on the GTS ribbon.
@@ -383,25 +403,5 @@ export class Slider {
       }
     }
     return best || this._keyframes[0];
-  }
-
-  // ── Public API ────────────────────────────────────────────────────────
-  get currentMa()        { return this._currentMa; }
-  get activeKeyframe()   { return this._activeKeyframe; }
-
-  /** Programmatically jump to a Ma value */
-  setMa(ma) {
-    this.pause();
-    const clamped = Math.max(MIN_MA, Math.min(MAX_MA, ma));
-    this._currentMa = clamped;
-    this._playMa    = clamped;
-    this._input.value = String(clamped);
-    this._update(clamped);
-    this._container.dispatchEvent(new CustomEvent('machange', { detail: { ma: clamped, source: 'direct' }, bubbles: true }));
-    this._detectKeyframe(clamped);
-  }
-
-  reset() {
-    this.setMa(0);
   }
 }

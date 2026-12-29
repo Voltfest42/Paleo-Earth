@@ -18,6 +18,7 @@ import {
   GLOBE_SUN_LIGHT,
   GLOBE_SHADOW_LIFT_GAMMA,
   getFrameForMa,
+  texturePlan,
   baseMapPaths,
   bordersPath,
   GLOBE_BORDERS_COLOR,
@@ -268,7 +269,11 @@ export class Globe {
     this._animId              = null;
     this._ticket              = 0;
     this._appliedTicket       = 0;
-    this._targetMa            = null;
+    this._targetFrame         = null;
+    this._selectedMa          = null;
+    this._stepYears           = 1e6;
+    this._playBatch           = null;
+    this._displayedFrame      = null;
     this._displayedMa         = null;
     this._displayedMode       = 'surface';
     this._debounceTimer       = null;
@@ -314,8 +319,6 @@ export class Globe {
     this._loader       = new THREE.TextureLoader();
     this._cache        = new TextureCache(this._loader, TEXTURE_CACHE_SIZE);
     this._bordersCache = new BorderTextureCache(this._loader, TEXTURE_CACHE_SIZE);
-    this._outlineCache = new BorderTextureCache(this._loader, TEXTURE_CACHE_SIZE);
-    this._idCache = new BorderTextureCache(this._loader, TEXTURE_CACHE_SIZE);
   }
 
   // ── Stars ─────────────────────────────────────────────────────────────
@@ -598,85 +601,91 @@ export class Globe {
 
   // ── Public API ────────────────────────────────────────────────────────
 
-  /**
-   * Load and display the discrete globe textures (diffuse, normal, roughness)
-   * for the given Ma value. Switches cleanly at 2.5 Ma midpoints.
-   *
-   * Employs ticket-based monotonic updates, lookahead preloading, and
-   * scrub debouncing to prevent network saturation and frame discarding.
-   *
-   * @param {number} ma — age in millions of years (0-540)
-   * @param {string} source — 'play' | 'drag' | 'settle' | 'direct'
-   */
-  setMa(ma, source = 'direct') {
-    const { index, ma: snappedMa } = getFrameForMa(ma);
+  // A date can select different assets at different scales, even at 0 and
+  // 21 ka. Keep the requested date for quality changes and map switches.
+  setMa(ma, source = 'direct', stepYears = 1e6, direction) {
+    const forward = direction ? direction > 0 : this._selectedMa === null || ma >= this._selectedMa;
+    const {frame, next} = texturePlan(ma, this.mapMode, stepYears, forward);
+    const key = `${frame.index}_${frame.ma}`;
+    const scaleChanged = stepYears !== this._stepYears;
+    this._selectedMa = ma;
+    this._stepYears = stepYears;
 
-    // If already targeting this discrete frame, return early
-    if (this._targetMa === snappedMa) {
-      return Promise.resolve();
+    if (!scaleChanged && this._targetFrame === frame && !(this._debounceTimer && source !== 'drag')) {
+      return this._playBatch?.done ?? Promise.resolve();
     }
+    const initial = !this._targetFrame;
+    this._targetFrame = frame;
+    this._cancelScrub();
+    const job = {frame, key, next: source === 'drag' ? null : next};
+    const recent = frame.year != null;
 
-    const prevTargetMa = this._targetMa;
-    this._targetMa = snappedMa;
-    const key = `${index}_${snappedMa}`;
-    const isForward = prevTargetMa === null || snappedMa >= prevTargetMa;
-
-    // Clear any pending scrub debounce timer
-    if (this._debounceTimer) {
-      clearTimeout(this._debounceTimer);
-      this._debounceTimer = null;
+    // During playback skip samples the network can't keep up with. Finish
+    // the current triplet, then load only the newest requested sample.
+    if (source === 'play' && recent && !scaleChanged && this._playBatch) {
+      this._playBatch.latest = job;
+      return this._playBatch.done;
     }
-
-    // Fast path:
-    // If playback ('play'), drag release ('settle'), programmatic jump ('direct'),
-    // initial load (prevTargetMa === null), or texture already cached/pending:
-    // Fetch and apply immediately with 0 delay!
-    if (
-      source === 'play' ||
-      source === 'settle' ||
-      source === 'direct' ||
-      prevTargetMa === null ||
-      this._cache.has(key) ||
-      this._cache.isPending(key)
-    ) {
-      return this._fetchAndApply(index, snappedMa, key, isForward);
+    if (scaleChanged || this._playBatch || recent || source !== 'play') {
+      this._appliedTicket = ++this._ticket;
+      this._playBatch = null;
     }
-
-    // Drag path: user is actively scrubbing across uncached frames.
-    // Debounce by 90ms so rapid dragging doesn't flood the browser connection pool
-    // with dozens of requests for frames that are dragged past in milliseconds.
-    return new Promise((resolve) => {
+    if (source === 'play' && recent) {
+      const batch = this._playBatch = {latest: job};
+      batch.done = this._playRecent(batch);
+      return batch.done;
+    }
+    if (source !== 'drag' || initial || this._cache.has(key) || this._cache.isPending(key)) {
+      return this._fetchAndApply(job);
+    }
+    return new Promise(resolve => {
+      this._resolveScrub = resolve;
       this._debounceTimer = setTimeout(() => {
-        this._debounceTimer = null;
-        resolve(this._fetchAndApply(index, snappedMa, key, isForward));
+        this._debounceTimer = this._resolveScrub = null;
+        resolve(this._fetchAndApply(job));
       }, 90);
     });
   }
 
-  async _fetchAndApply(index, snappedMa, key, isForward) {
-    const ticket = ++this._ticket;
+  _cancelScrub() {
+    clearTimeout(this._debounceTimer);
+    this._resolveScrub?.();
+    this._debounceTimer = this._resolveScrub = null;
+  }
 
+  async _playRecent(batch) {
+    while (batch === this._playBatch && batch.latest) {
+      const job = batch.latest;
+      batch.latest = null;
+      await this._fetchAndApply(job);
+    }
+    if (batch === this._playBatch) this._playBatch = null;
+  }
+
+  async _fetchAndApply({frame: sample, key, next}) {
+    const ticket = ++this._ticket;
+    const {index, ma: snappedMa} = sample;
+    const border = this._borderFor(sample);
+    const reuseId = this._idIndex === index;
+    const reuseOutline = this._outlineIndex === index;
+    const borders = this._showBorders;
+    const continents = this._showContinents;
     try {
       const framePromise = this._cache.getFrame(index, snappedMa);
-      
-      const borderPromise = this._showBorders ? this._bordersCache.getBorder(index, snappedMa) : Promise.resolve(null);
-      
-      // Load ID map regardless if continents shown or not, so picking works!
-      // But only load if the file exists (we might just have frame 1). We catch errors.
-      const idPromise = new Promise(res => {
-         this._loader.load(continentIdPath(index, snappedMa), tex => res(tex), undefined, () => res(null));
+      const borderPromise = borders ? this._bordersCache.getBorder(border.index, border.ma) : null;
+      // Picking stays available with outlines hidden. Reuse the decoded
+      // picking canvas if the same asset is selected at a new tier or scale.
+      const idPromise = reuseId ? null : new Promise(res => {
+        this._loader.load(continentIdPath(index, snappedMa), res, undefined, () => res(null));
       });
-      const outlinePromise = this._showContinents ? new Promise(res => {
-         this._loader.load(continentOutlinePath(index, snappedMa), tex => {
-            tex.colorSpace = THREE.SRGBColorSpace;
-            res(tex);
-         }, undefined, () => res(null));
-      }) : Promise.resolve(null);
-      
+      const outlinePromise = continents && !reuseOutline ? new Promise(res => {
+        this._loader.load(continentOutlinePath(index, snappedMa), tex => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          res(tex);
+        }, undefined, () => res(null));
+      }) : null;
       const [frame, borderTex, idTex, outlineTex] = await Promise.all([framePromise, borderPromise, idPromise, outlinePromise]);
 
-
-      // Discard only if a strictly newer frame has ALREADY been applied to the globe
       if (!frame || ticket < this._appliedTicket) {
         idTex?.dispose();
         outlineTex?.dispose();
@@ -684,7 +693,9 @@ export class Globe {
       }
 
       this._appliedTicket = ticket;
-      this._displayedMa   = snappedMa;
+      this._displayedMa = snappedMa;
+      this._displayedFrame = sample;
+      this.onFrameChange?.(snappedMa);
       this._cache.setActiveKey(key);
 
       this._globeMaterial.map          = frame.diffuse;
@@ -699,14 +710,20 @@ export class Globe {
       this.onMapChange?.(this.mapMode, this._displayedMode);
       
       
-      if (borderTex) {
+      if (this._showBorders && !borders) {
+        this._loadAndApplyBorder(border.index, border.ma, ticket);
+      } else if (borderTex) {
         this._customUniforms.bordersMap.value = borderTex;
       }
-      if (outlineTex) {
+      if (this._showContinents && !continents) {
+        this.setContinentsEnabled(true);
+      } else if (outlineTex) {
+        this._outlineIndex = index;
         this._customUniforms.continentOutlineMap.value.dispose();
         this._customUniforms.continentOutlineMap.value = outlineTex;
       }
       if (idTex) {
+        this._idIndex = index;
         this._customUniforms.continentIdMap.value.dispose();
         this._customUniforms.continentIdMap.value = idTex;
         if (idTex.image) {
@@ -714,7 +731,8 @@ export class Globe {
             this._idCanvas.height = idTex.image.height;
             this._idCtx.drawImage(idTex.image, 0, 0);
         }
-      } else {
+      } else if (!reuseId) {
+        this._idIndex = null;
         // Clear canvas if no map
         this._idCtx.clearRect(0, 0, this._idCanvas.width, this._idCanvas.height);
       }
@@ -722,35 +740,28 @@ export class Globe {
       
       this._globeMaterial.needsUpdate  = true;
 
-      // Lookahead preload:
-      // Only preload if the globe has caught up with the current targetMa.
-      // If the user already moved on, don't waste network requests on this frame's neighbors.
-      if (this._targetMa === snappedMa) {
-        if (isForward && snappedMa < 540) {
-          const nextMa = snappedMa + 5;
-          const nextIndex = (nextMa / 5) + 1;
-          this._cache.preload(nextIndex, nextMa);
-          if (this._showBorders) this._bordersCache.preload(nextIndex, nextMa);
-        } else if (!isForward && snappedMa > 0) {
-          const prevMa = snappedMa - 5;
-          const prevIndex = (prevMa / 5) + 1;
-          this._cache.preload(prevIndex, prevMa);
-          if (this._showBorders) this._bordersCache.preload(prevIndex, prevMa);
-        }
+      if (next && this._targetFrame === sample) {
+        this._cache.preload(next.index, next.ma);
+        const upcoming = this._borderFor(next);
+        if (this._showBorders) this._bordersCache.preload(upcoming.index, upcoming.ma);
       }
     } catch (err) {
       if (ticket < this._appliedTicket) return;
       console.warn(`Globe textures load failed for frame ${index} (${snappedMa} Ma):`, err);
-      if (this._targetMa === snappedMa && this.mapMode !== this._displayedMode) {
+      if (this._targetFrame === sample && this.mapMode !== this._displayedMode) {
         this._appliedTicket = ++this._ticket;
         this._cache.dispose(true);
         this._cache.mode = this._displayedMode;
         this.onMapChange?.(this.mapMode, this._displayedMode, true);
       }
-      if (this._targetMa === snappedMa && this._displayedMa !== snappedMa) {
-        this._targetMa = this._displayedMa;
-      }
+      // Allow retry even when two distinct assets have the same age.
+      if (this._targetFrame === sample) this._targetFrame = null;
     }
+  }
+
+  _borderFor(sample) {
+    // Modern political outlines are the same throughout the recent series.
+    return sample.year == null ? sample : getFrameForMa(0);
   }
 
   async _loadAndApplyBorder(index, snappedMa, ticket) {
@@ -770,14 +781,15 @@ export class Globe {
   setContinentsEnabled(enabled) {
     this._showContinents = !!enabled;
     if (this._showContinents) {
-      const currentMa = this._displayedMa !== null ? this._displayedMa : (this._targetMa !== null ? this._targetMa : 0);
-      const { index, ma: snappedMa } = getFrameForMa(currentMa);
+      const { index, ma: snappedMa } = this._displayedFrame ?? this._targetFrame ?? getFrameForMa(0);
+      if (this._outlineIndex === index) return true;
       this._loader.load(continentOutlinePath(index, snappedMa), tex => {
          tex.colorSpace = THREE.SRGBColorSpace;
-         if (!this._showContinents || snappedMa !== this._displayedMa) {
+         if (!this._showContinents || index !== this._displayedFrame?.index) {
            tex.dispose();
            return;
          }
+         this._outlineIndex = index;
          this._customUniforms.continentOutlineMap.value.dispose();
          this._customUniforms.continentOutlineMap.value = tex;
       });
@@ -827,8 +839,7 @@ export class Globe {
     this._targetBordersOpacity = this._showBorders ? 1.0 : 0.0;
 
     if (this._showBorders) {
-      const currentMa = this._displayedMa !== null ? this._displayedMa : (this._targetMa !== null ? this._targetMa : 0);
-      const { index, ma: snappedMa } = getFrameForMa(currentMa);
+      const { index, ma: snappedMa } = this._borderFor(this._displayedFrame ?? this._targetFrame ?? getFrameForMa(0));
       this._loadAndApplyBorder(index, snappedMa, this._appliedTicket);
     }
     return this._showBorders;
@@ -860,6 +871,14 @@ export class Globe {
     this._globeMaterial.normalScale.set(scale, scale);
   }
 
+  get displayedMa() {
+    return this._displayedMa;
+  }
+
+  get estimatedSurface() {
+    return this._displayedFrame?.estimated === true;
+  }
+
   get mapMode() {
     return this._cache.mode;
   }
@@ -879,10 +898,9 @@ export class Globe {
     if (qualityChanged) this._bordersCache.dispose();
 
     // Re-apply current frame to trigger fresh fetch
-    if (this._targetMa !== null) {
-      const currentMa = this._targetMa;
-      this._targetMa = null; // Bypass early return in setMa
-      return this.setMa(currentMa, 'direct');
+    if (this._selectedMa !== null) {
+      this._targetFrame = null;
+      return this.setMa(this._selectedMa, 'direct', this._stepYears);
     }
   }
 
@@ -894,10 +912,9 @@ export class Globe {
 
   /** Clean up scene and renderer */
   dispose() {
-    if (this._debounceTimer) {
-      clearTimeout(this._debounceTimer);
-      this._debounceTimer = null;
-    }
+    this._cancelScrub();
+    this._playBatch = null;
+    this._appliedTicket = ++this._ticket;
     cancelAnimationFrame(this._animId);
     this._resizeObserver.disconnect();
     this._controls.dispose();

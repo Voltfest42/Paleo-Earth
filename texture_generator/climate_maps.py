@@ -10,13 +10,17 @@ from earth import DAYS, climate, resize, sample, temperature
 from generate import TIERS, read_settings
 from paleoland import RAIN, RAIN_SHA256, precipitation, temperature_ages
 from reference_data import HERE, TEMP, digest
-from topography import AGES, elevation, save_diffuse
+from topography import elevation, save_diffuse
+from frames import AGES, FRAMES, parse_age
 
 PALETTES = json.loads((HERE.parent / "data/climate-maps.json").read_text(encoding="utf-8"))
 DEST = HERE.parent / "textures"
 
 
 def fields(age):
+    if FRAMES[age]["source"] == "lgm":
+        import lgm
+        return lgm.fields()
     # Share the surface pipeline's temperature anchors, including the 65 Ma correction.
     arrays = [temperature(TEMP.parent / f"{a:03}_temp.csv") for a in temperature_ages(age)]
     temp = np.mean(arrays, axis=0)
@@ -68,13 +72,13 @@ def bake(age):
         coverage, edge = coastline(land, width)
         for mode, (field, nodes) in inputs.items():
             image = render(field, nodes, PALETTES[mode]["stops"], coverage, edge)
-            save_diffuse(DEST / mode, tier, age, image, quality)
+            save_diffuse(DEST / mode / "deep_time", tier, age, image, quality)
     return age
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ages", type=int, nargs="+", choices=AGES, default=AGES)
+    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES, default=AGES)
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     ages = list(dict.fromkeys(args.ages))

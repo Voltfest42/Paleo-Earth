@@ -42,8 +42,8 @@ export class TourGuide {
       {
         id: 'timeline',
         selector: '.slider-section',
-        title: 'Timeline & GTS Ribbon',
-        content: 'Drag the timeline scrubber to travel continuously from 540 Ma (Cambrian) to Present Day. You can also click directly on any colored period block on the Geologic Time Scale ribbon to jump through time instantly.',
+        title: 'Explore time',
+        content: 'Choose a time scale to explore the recent past. Drag the slider or tap the age to enter a date. Play left toward the past or right toward today. Click the colored ribbon to visit a time interval. Ma means millions of years ago and ka means thousands.',
         placement: 'top',
         mobilePlacement: 'top',
         targetPadding: 8

@@ -1,4 +1,14 @@
 {
+  "late_pleistocene": {
+    "title": "Late Pleistocene",
+    "subtitle": "About 129,000 to 11,700 years ago",
+    "body": "As ice sheets grew and shrank, coastlines shifted. During colder intervals, water stored on land as ice lowered sea level and exposed broad areas of the continental shelves.\n\nSelect Ice age to see the Last Glacial Maximum at 21 ka. Compare the coastlines around Britain and the North Sea with those of today."
+  },
+  "last_glacial_maximum": {
+    "title": "Last Glacial Maximum",
+    "subtitle": "21,000 years ago · Late Pleistocene",
+    "body": "Ice sheets covered much of North America and northern Europe. With so much water locked in ice, sea level fell roughly 125 metres. Look between Alaska and Siberia to find Beringia, then follow the exposed shelves around Britain and northern Australia.\n\nThis view uses approximate ice margins and climate estimates."
+  },
   "holocene": {
     "title": "Holocene",
     "subtitle": "~11,700 years ago to Present · The Age of Humanity",
@@ -6,7 +16,7 @@
   },
   "mid_pleistocene": {
     "title": "Mid Pleistocene",
-    "subtitle": "~1 Ma · Ice Ages and Giants",
+    "subtitle": "About 774,000 to 129,000 years ago · Ice Ages and Giants",
     "body": "The Mid Pleistocene is defined by intensifying ice ages with longer, colder glacial cycles. Massive ice sheets repeatedly advanced, drastically lowering global sea levels.\n\nLarge cold-adapted megafauna thrived across vast steppes and tundras. Meanwhile, early human species expanded across the Old World, adapting through stone tools."
   },
   "early_quaternary": {

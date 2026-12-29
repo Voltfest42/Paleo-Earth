@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paleo Earth · Quaternary map review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09121c;color:#edf5fb;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1150px,96%);margin:2vh auto}header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:12px}strong{font-size:12px;letter-spacing:2px;color:#8bd5d0}
+h1{font-size:clamp(20px,3vw,30px);margin:0}output{color:#ffcf8b;font-size:21px;font-weight:600}
+select,button{font:inherit;border:1px solid #426075;color:#ecf4ff;background:#172b3b;border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover,select:hover{background:#294257}button:disabled{opacity:.45}
+#map{display:block;width:100%;margin:auto;border-radius:8px;aspect-ratio:2}
+#legend{display:flex;flex-wrap:wrap;gap:7px 17px;font-size:13px;margin:10px 0}
+i{border-radius:3px;display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px}
+nav{margin:16px 0}input{flex:1;min-width:120px;accent-color:#90ded3}#metrics{font-variant-numeric:tabular-nums;color:#c5d8e7}
+footer{font-size:13px;color:#9eb3c5;border-top:1px solid #273c49;padding-top:12px;margin:12px 0}
+p{margin:0}#note{max-width:90ch}.bar{height:12px;border-radius:4px;width:min(32vw,285px);align-self:center}
+</style>
+<main>
+<header><div><strong>PALEO EARTH &nbsp; / &nbsp; PHASE 1</strong><h1>Ice sheets and coastlines</h1></div>
+<div class="row"><output id="age"></output>
+<select aria-label="Map" id="mode"><option>Land and ice</option><option>Annual temperature</option><option>Annual precipitation</option></select></div></header>
+<img id="map" alt="Global reconstruction, north at top">
+<div id="legend"></div>
+<nav><button id="older">← Older</button><input id="time" type="range" min="0" step="1" aria-label="Date" dir="rtl">
+<button id="newer">Newer →</button><button id="compare">Compare today</button></nav>
+<div id="metrics"></div><div id="dates"></div>
+<footer><p id="note"></p><p>__SOURCES__</p>
+<p>Areas are approximate. Each step selects one reconstruction. Time intervals vary.</p></footer>
+</main>
+<script>
+const maps=__MAPS__
+const byId=id=>document.getElementById(id)
+const time=byId('time'), mode=byId('mode')
+time.max=maps.length-1
+let chosen=Math.max(0,maps.findIndex(m=>m.stats.years_bp===21000)), previous=chosen
+const landLegend=['#59937a Existing land','#f5b556 Exposed shelf','#ebf6ff Grounded ice','#7dc6e7 Floating ice (estimated)']
+function show(index){
+  chosen=Math.min(maps.length-1,Math.max(0,index))
+  const {stats:s,layers}=maps[chosen], k=mode.selectedIndex
+  time.value=chosen
+  byId('map').src=layers[k]
+  time.ariaValueText=byId('age').textContent=s.years_bp?s.years_bp.toLocaleString('en')+' years ago':'Today'
+  byId('older').disabled=chosen===maps.length-1
+  byId('newer').disabled=chosen===0
+  byId('compare').disabled=maps[0].stats.years_bp!==0 || maps.length===1
+  byId('compare').textContent=chosen?'Compare today':'Return to past'
+  byId('legend').innerHTML=k===0?landLegend.map(x=>'<span><i style="background:'+x.slice(0,7)+'"></i>'+x.slice(8)+'</span>').join(''):
+    (k===1?'−30 °C <span class="bar" style="background:linear-gradient(90deg,#52398b,#3873bc 28.57%,#89d1e6 42.86%,#e3e8ba 57.14%,#ffce71 71.43%,#e8743c 85.71%,#9a3533)"></span> 40 °C':
+    '0 <span class="bar" style="background:linear-gradient(90deg,#c98649,#f0b965 6.25%,#d0dc96 12.5%,#49ae97 25%,#2a70a6 50%,#56459f)"></span> 4,000+ mm/year')+
+    '<span><i style="background:#515e6a"></i>Outside terrestrial climate coverage</span>'
+  byId('metrics').textContent='Global sea-level reference '+s.global_curve_m.toFixed(1)+' m   ·   Ice '+(s.ice_km2/1e6).toFixed(2)+' million km²   ·   Newly exposed ice-free land '+(s.new_land_km2/1e6).toFixed(2)+' million km²'
+  function sourceDates([a,b]) {
+    const format=n=>n.toLocaleString('en')
+    return a===b ? format(a)+' BP' : 'interpolated between '+format(a)+' and '+format(b)+' BP'
+  }
+  byId('dates').textContent='Frame '+(chosen+1)+' of '+maps.length+'  ·  '+(s.analogue ?
+    'Estimated ice and vegetation from regional ice volumes and younger climate analogues' :
+    'Ice thickness '+sourceDates(s.ice_years)+'  ·  Climate '+sourceDates(s.climate_years))
+  byId('note').textContent=k?'Grey marks gaps in the land climate data, including areas south of 60°S.':'Gold marks newly exposed ice-free land. The global sea-level reference omits local crustal rebound. White and light blue show estimated glacier cover.'
+}
+byId('older').onclick=()=>show(chosen+1)
+byId('newer').onclick=()=>show(chosen-1)
+byId('compare').onclick=()=>{if(chosen){previous=chosen;show(0)}else show(previous||maps.length-1)}
+time.oninput=()=>show(+time.value)
+mode.onchange=()=>show(chosen)
+show(chosen)
+</script></html>

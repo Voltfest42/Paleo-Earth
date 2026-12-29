@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaleoEarth · Climate and topography</title>
+<title>PaleoEarth · __TITLE__</title>
 <style>
 __CSS__
 body { background:#050b13; display:flex; flex-direction:column; color:#e4edf6 }
@@ -16,6 +16,11 @@ footer small { margin-left:auto; color:#96aabc; font-size:11px }
 header select, header button, footer button { background:#111e2c; border:1px solid #354354; border-radius:7px;
   color:#e6edf5; font:inherit; padding:7px 12px; cursor:pointer }
 header button:hover, footer button:hover { border-color:#81e7d8 }
+header button[aria-pressed=true] { color:#081819; background:#a3eadf }
+footer a { color:#a3eadf }
+#reviewLink { color:#a3eadf; font-size:14px; padding:4px }
+#referenceToggle { color:#bcd2da; font-size:14px; cursor:pointer }
+#showReferences { vertical-align:middle; accent-color:#a3eadf }
 #flat { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#02050a; z-index:2 }
 #viewStatus { position:absolute; left:14px; bottom:12px; z-index:5; color:#d5e0ec; background:#09101bd9;
   padding:5px 10px; font-size:12px; border-radius:7px; pointer-events:none }
@@ -25,7 +30,11 @@ header button:hover, footer button:hover { border-color:#81e7d8 }
 </head>
 <body>
 <header>
-  <strong>PaleoEarth <span>Climate and topography</span></strong>
+  <strong>PaleoEarth <span>__TITLE__</span></strong>
+  <label id="referenceToggle" hidden><input type="checkbox" id="showReferences" autocomplete="off"> Include reference frames</label>
+  <a id="reviewLink" hidden target="_blank" rel="noopener">4K comparison ↗</a>
+  <button id="borders" hidden aria-pressed="false">Borders</button>
+  <button id="continents" hidden aria-pressed="false">Continents</button>
   <button id="prev" aria-label="Previous age">←</button>
   <select id="ages" aria-label="Age in millions of years"></select>
   <button id="next" aria-label="Next age">→</button>
@@ -39,21 +48,43 @@ header button:hover, footer button:hover { border-color:#81e7d8 }
 </main>
 <footer>
   <button data-pos="24,-38,3.35">Atlantic</button>
+  <button data-pos="37,15,1.64">Mediterranean</button>
+  <button data-pos="60,-94,2.3">North America</button>
+  <button data-pos="62,8,2.2">Northern Europe</button>
+  <button data-pos="65,-170,2.1">Beringia</button>
   <button data-pos="35,86,2.1">Himalayas</button>
   <button data-pos="-43,178,1.8">New Zealand</button>
   <button data-pos="0,0,3.45">Overview</button>
   <span>Drag to rotate · Scroll to zoom · Space to compare</span>
-  <small>Scotese &amp; Wright · PALEOMAP · GPCP &middot; NASA Blue Marble · GEBCO</small>
+  <small>Scotese &amp; Wright · PALEOMAP · GPCP &middot; NASA Blue Marble · GEBCO &middot; 21 ka climate estimated from <a href="https://doi.org/10.5194/cp-17-1065-2021" target="_blank" rel="noopener">Kageyama et al. (2021)</a>, figs. 2b and 6a, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small>
 </footer>
 <script type="module">
 const maps = __MAPS__;
 const ages = __AGES__;
+const initial = __INITIAL__;
+const candidate = __CANDIDATE__;
+const reviews = __REVIEWS__;
+const events = __EVENTS__;
+const series = Object.keys(reviews).length > 0;
+const frameIds = new Map(Object.entries(__IDS__).map(([ma,id]) => [Number(ma),id]));
 const loadJSON = async name => (__STOPS__)[name];
 __KEY_JS__
 const el = id => document.getElementById(id);
 const menu = el('ages'), view = el('view'), flat = el('flat');
 let comparison = 'temperature';
-for (const age of ages) menu.add(new Option(age + ' Ma', age));
+const ageLabel = age => events[age] ? age + ' Ma · ' + events[age].name :
+  age === .021 ? '21 ka \u00b7 Last Glacial Maximum' : age + ' Ma' +
+  (series ? (reviews[age] ? ' · Reconstructed' : ' · Reference') :
+   candidate ? (age === initial ? ' · Reconstructed' : ' · Source') : '');
+let available = ages;
+function populate(age) {
+  available = series && !el('showReferences').checked ? ages.filter(a => reviews[a]) : ages;
+  menu.replaceChildren(...available.map(a => new Option(ageLabel(a), a)));
+  const nearest = available.reduce((best,a) => Math.abs(age-a) < Math.abs(age-best) ? a : best);
+  menu.value = String(nearest);
+}
+el('referenceToggle').hidden = !series;
+populate(initial);
 let globe, webgl = false, mode = 'surface';
 function point(lat,lon,distance){
   lat *= Math.PI/180; lon *= Math.PI/180;
@@ -62,25 +93,32 @@ function point(lat,lon,distance){
 }
 function redraw(){
   const age = Number(menu.value);
+  if (el('basinKey')) el('basinKey').hidden = !events[age] || mode !== 'topography';
+  el('reviewLink').hidden = !reviews[age];
+  if (reviews[age]) el('reviewLink').href = reviews[age];
   const isFlat = view.value === 'Flat map';
   flat.hidden = !isFlat;
-  if (isFlat) flat.src = maps[`textures/${mode}/medium/earth_diffuse_2k_${age/5+1}.jpg`];
+  if (isFlat) flat.src = maps[`textures/${mode}/deep_time/__TIER__/earth_diffuse___SIZE__k_${frameIds.get(age)}.jpg`];
+  el('borders').hidden = el('continents').hidden = !candidate || isFlat;
   for (const b of document.querySelectorAll('footer button')) b.hidden = isFlat;
   document.querySelector('footer span').textContent = isFlat ? 'Space to compare · Arrow keys to change age' :
     'Drag to rotate · Scroll to zoom · Space to compare';
-  el('viewStatus').textContent = mode[0].toUpperCase()+mode.slice(1)+'  ·  '+age+' Ma  ·  2K';
+  el('viewStatus').textContent = mode[0].toUpperCase()+mode.slice(1)+'  ·  '+ageLabel(age)+'  ·  __SIZE__K';
 }
 try {
   const [{Globe}, config] = await Promise.all([import('review-globe'), import('review-config')]);
-  config.setTextureQuality('medium');
+  config.setTextureQuality('__TIER__');
   globe = new Globe(el('scene'));
   globe._controls.autoRotateSpeed = 0;
-  point(24,-38,3.35);
-  // Only the chosen comparison ages are bundled. Do not fetch adjacent frames or picking maps.
+  if (initial === .021) point(50,-49,3.35);
+  else if (initial === 5.5) point(37,15,1.64);
+  else point(24,-38,3.35);
+  // Only the selected ages are bundled.
   globe._cache.preload = () => {};
+  globe._bordersCache.preload = () => {};
   const load = globe._loader.load.bind(globe._loader);
   globe._loader.load = (url,ok,progress,fail) => {
-    if (!maps[url]) return fail(new Error(url));
+    if (!maps[url]) return fail?.(new Error(url));
     return load(maps[url],ok,progress,fail);
   };
   webgl = true;
@@ -99,24 +137,31 @@ globe.onMapChange = (next, displayed, failed) => {
   mode = displayed;
   redraw();
 };
-globe.setMapMode(comparison);
-if (webgl) await globe.setMa(0);
+if (initial === 0 && !candidate) globe.setMapMode(comparison);
+if (webgl) await globe.setMa(initial);
 redraw();
 function changeAge(){
   if (webgl) globe.setMa(Number(menu.value));
   redraw();
 }
 function step(offset){
-  menu.selectedIndex = (menu.selectedIndex+offset+ages.length)%ages.length;
+  menu.value = String(available[(available.indexOf(Number(menu.value))+offset+available.length)%available.length]);
   changeAge();
 }
+el('showReferences').onchange = () => {
+  populate(Number(menu.value));
+  changeAge();
+};
 el('prev').onclick = () => step(-1);
 el('next').onclick = () => step(1);
 menu.onchange = changeAge;
+el('borders').onclick = () => el('borders').setAttribute('aria-pressed',String(globe.toggleBorders()));
+el('continents').onclick = () => el('continents').setAttribute('aria-pressed',String(globe.toggleContinents()));
 view.onchange = redraw;
 for (const b of document.querySelectorAll('[data-pos]')) b.onclick = () => point(...b.dataset.pos.split(',').map(Number));
 document.addEventListener('keydown',e=>{
   if (e.target.closest('select,summary,.globe-viewport-controls') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === 'Space' && e.target.closest('input,button')) return;
   if (e.code==='Space') {
     e.preventDefault();
     if (!e.repeat) globe.setMapMode(globe.mapMode === 'surface' ? comparison : 'surface');

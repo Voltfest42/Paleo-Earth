@@ -8,6 +8,7 @@ import cv2
 
 import generate
 import paleoland
+from frames import frame_id
 from reference_data import HERE
 
 OUTPUT = HERE / "output/samples"
@@ -29,7 +30,7 @@ def bake_age(age, draft=False, export_only=False):
     started = time.perf_counter()
     if age not in AGES:
         raise ValueError(f"No reviewed recipe for {age} Ma")
-    frame = age // 5 + 1
+    frame = frame_id(age)
     settings = generate.read_settings()
     width = 2048 if draft else generate.MASTER_WIDTH
     directory = (OUTPUT / "draft" if draft else OUTPUT) / f"{age}Ma"

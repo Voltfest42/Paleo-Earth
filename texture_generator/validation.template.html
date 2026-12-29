@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaleoEarth · Reconstruction checks</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080f19;color:#d9e3ed;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1180px,94%);margin:2rem auto 4rem}
+h1,h2{color:#f4fafb;margin:.3rem 0;font-weight:550;letter-spacing:-.03em}
+h1{font-size:clamp(23px,3vw,34px)}
+p{max-width:90ch;color:#acbdcf;margin:.4rem 0 1.2rem}
+nav,aside{display:flex;flex-wrap:wrap;gap:.45rem;margin:1.2rem 0 .6rem}
+small{letter-spacing:.14em;color:#9ad5cc}
+button{color:#d8e6eb;border:1px solid #334453;background:#101e2b;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+button:hover{border-color:#a1e0d1}
+button[aria-pressed=true]{color:#10202a;background:#a1e0d1}
+section{display:grid;grid-template-columns:1.55fr 1fr;gap:22px;align-items:start}
+img{display:block;width:100%;border-radius:8px;aspect-ratio:2}
+aside{justify-content:center;gap:20px;margin-top:8px;font-size:13px}
+aside span:before{content:'';display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--swatch)}
+table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #273546;padding:10px 6px}
+th{font-weight:500;color:#bacbdb}
+th:first-child{text-align:left;padding-left:0}
+td:last-child{color:#a1e0d1}
+div{overflow:auto}
+details{margin-top:24px}summary{cursor:pointer;font-size:17px}
+@media(max-width:900px){section{display:block}}
+</style>
+</head>
+<body>
+<main>
+<small>PALEOEARTH &nbsp; / &nbsp; GPLATES</small>
+<h1>Reconstructing a known age</h1>
+<p>Each test leaves one PaleoDEM out and reconstructs it from its two neighbours. Choose an age to see where the adjusted reconstruction and the withheld map disagree. Click the map for full resolution.</p>
+<nav id="ages" aria-label="Test age"></nav>
+<section>
+<div>
+<a id="full"><img id="map" alt="Land and water differences"></a>
+<aside><span style="--swatch:#ff9b4a">Extra land</span><span style="--swatch:#3dd3ff">Missing land</span><span style="--swatch:#6d8581">Land in both</span></aside>
+</div>
+<div aria-live="polite">
+<h2 id="title"></h2>
+<p id="source"></p>
+<table>
+<thead><tr><th>Measure</th><th>Blend</th><th>Rotations</th><th>Adjusted</th></tr></thead>
+<tbody id="scores"></tbody>
+</table>
+<p id="coverage"></p>
+</div>
+</section>
+<details open>
+<summary>How to interpret these checks</summary>
+<p>Lower values indicate a closer match. Blend interpolates elevations at fixed geographic coordinates. Rotations transports the grids with the PALEOMAP model. Adjusted reduces that motion where it leads to a poorer match between the source grids.</p>
+<p>The land discrepancy is a percentage of Earth's area. Elevation is the area-weighted mean absolute error including bathymetry. Coast distances measure the nearest shoreline in both directions, sampled at 0.1° intervals. The 95th percentile shows how far the largest differences extend. Small islands and isolated inland seas can strongly affect these numbers.</p>
+<p>These checks measure consistency with the source series. They do not measure error against the ancient Earth or test climate accuracy.</p>
+</details>
+</main>
+<script>
+const data=__RESULTS__;
+const byId=id=>document.getElementById(id);
+function choose(row) {
+  for(const b of byId('ages').children) b.setAttribute('aria-pressed',String(row.ma===Number(b.value)));
+  byId('title').textContent=row.ma+' Ma';
+  byId('source').textContent='Reconstructed from '+row.anchors.join(' and ')+' Ma';
+  byId('map').src=byId('full').href=row.ma+'Ma.png';
+  byId('map').alt='Land and water differences at '+row.ma+' Ma';
+  byId('scores').replaceChildren();
+  for(const [key,name,unit,digits] of [
+    ['land_water_error_pct','Land discrepancy','%',3],['elevation_mae_m','Elevation',' m',1],
+    ['coast_mean_km','Mean coast distance',' km',1],['coast_p95_km','95th percentile',' km',1]]) {
+    const tr=byId('scores').insertRow();
+    const label=document.createElement('th');
+    label.textContent=name;
+    tr.append(label);
+    for(const mode of ['geographic','rotations','adjusted']) tr.insertCell().textContent=row[mode][key].toFixed(digits)+unit;
+  }
+  byId('coverage').textContent='Terrane polygons cover '+(100*row.coverage.covered_land).toFixed(1)+'% of the reference land area.';
+}
+for(const row of data){
+  const button=document.createElement('button');
+  button.value=row.ma;
+  button.textContent=row.ma+' Ma';
+  button.onclick=()=>choose(row);
+  byId('ages').append(button);
+}
+choose(data.find(row=>row.ma===125)||data[0]);
+</script>
+</body>
+</html>

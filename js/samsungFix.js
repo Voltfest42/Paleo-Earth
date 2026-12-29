@@ -85,7 +85,7 @@ export function initSamsungCanvasFix() {
   //    Chrome colors without hitting Samsung's L*=40 inversion cliff.
   const barEl = document.getElementById('geologicTimeBar');
   if (barEl) {
-    attachManagedCanvas(barEl, (ctx, w, h, el) => {
+    const ribbon = attachManagedCanvas(barEl, (ctx, w, h, el) => {
       // Base dark backdrop matching Chrome's rgba(0,0,0,0.4) over #0a0f18
       ctx.fillStyle = '#070a10';
       ctx.fillRect(0, 0, w, h);
@@ -117,6 +117,7 @@ export function initSamsungCanvasFix() {
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
     }, { className: 'samsung-gts-canvas' });
+    barEl.addEventListener('bandschange', ribbon.redraw);
   }
 
   // 2. Timeline Slider Track — semi-transparent 3px bar sitting above markers

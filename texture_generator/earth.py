@@ -33,7 +33,7 @@ def blur(field, sigma):
 
 def sample(field, width, start, end, nodes=False):
     """Interpolate a global field to a stripe of pixel centres, including the seam."""
-    h, w = field.shape
+    h, w = field.shape[:2]
     x = (np.arange(width, dtype=np.float32) + .5) * (w / width)
     y = (np.arange(start, end, dtype=np.float32) + .5) * (2 / width)
     if nodes:  # Includes both poles, excludes duplicated longitude

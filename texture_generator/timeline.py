@@ -9,13 +9,14 @@ import time
 import cv2
 
 import generate
+from frames import AGES, FRAMES, frame_id, parse_age
 import paleoland
 from reference_data import HERE, WORK, verify
 
 OUTPUT = HERE / "output/timeline"
 STUDY = HERE / "output/sequence"
 STUDY_AGES = (65, *range(190, 236, 5))
-AGES = tuple(range(0, 541, 5))
+
 _noise_maps = {}
 
 
@@ -24,12 +25,13 @@ def bake(age, export_only=False, output=OUTPUT):
     start = time.perf_counter()
     directory = output / f"{age}Ma"
     directory.mkdir(parents=True, exist_ok=True)
-    frame = age // 5 + 1
+    frame = frame_id(age)
+    glacial = FRAMES[age]["source"] == "lgm"
     width = generate.MASTER_WIDTH
     settings = generate.read_settings()
     metadata = directory / "bake.json"
     coast = WORK / f"blender_edits/sealevel/earth_sealevel_mask_8k_{frame}.png"
-    if not coast.is_file():
+    if not glacial and not coast.is_file():
         raise FileNotFoundError(coast)
     with (directory / "render.log").open("w") as log, redirect_stdout(log):
         if export_only:
@@ -39,7 +41,11 @@ def bake(age, export_only=False, output=OUTPUT):
             edits = generate.read_overrides(HERE / f"overrides/{age}Ma", width)
             record = dict(age_ma=age, frame=frame, width=width, settings=settings,
                           overrides=sorted(edits))
-            if age:
+            if glacial:
+                import lgm
+                record.update(lgm.provenance())
+                provider = lgm.prepare
+            elif age:
                 record["land_albedo"] = "layered-4d-v1"
                 record["input_sha256"] = paleoland.provenance(age)
                 record["temperature_ma"] = paleoland.temperature_ages(age)
@@ -60,7 +66,7 @@ def bake(age, export_only=False, output=OUTPUT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ages", type=int, nargs="+", choices=AGES)
+    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES)
     parser.add_argument("--study", action="store_true", help="Stage 65 and 190-235 Ma in output/sequence")
     parser.add_argument("--jobs", type=int, default=1, help="Concurrent bakes, several GB per worker")
     parser.add_argument("--export-only", action="store_true", help="Use the timeline's existing masters")

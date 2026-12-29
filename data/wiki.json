@@ -1,4 +1,44 @@
 {
+  "late_pleistocene": {
+    "title": "Late Pleistocene",
+    "subtitle": "About 129,000 to 11,700 years ago",
+    "sections": [
+      {
+        "heading": "Changing shores",
+        "body": "The Late Pleistocene included both warm and cold intervals. As ice accumulated on the continents, less water remained in the ocean. Shallow seas retreated, sometimes connecting landmasses that are separate today."
+      },
+      {
+        "heading": "Exploring the evidence",
+        "body": "Find Alaska and eastern Siberia on the globe. Select the 21 ka Ice age view to see the exposed land of Beringia, then return to today to compare the two shores. The extent of this land changed over time.\n\nThe timeline can select dates between available reconstructions. When the displayed map represents a different date, its age appears beside the step size."
+      },
+      {
+        "heading": "Sources",
+        "body": "<a href=\"https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf\" target=\"_blank\" rel=\"noopener\">International Chronostratigraphic Chart</a>, December 2024.\n\nSee also the Last Glacial Maximum article at 21 ka for the sources of the ice and shoreline reconstruction."
+      }
+    ]
+  },
+  "last_glacial_maximum": {
+    "title": "Last Glacial Maximum",
+    "subtitle": "21,000 years ago",
+    "sections": [
+      {
+        "heading": "A different northern hemisphere",
+        "body": "The Laurentide Ice Sheet buried the region of the present Great Lakes. Farther east, thick ice covered Scandinavia. Much of Beringia, the broad plain connecting Siberia and Alaska, remained free of ice."
+      },
+      {
+        "heading": "Coasts beyond the modern shoreline",
+        "body": "In the North Sea, the exposed shelf connected Britain to continental Europe. In Southeast Asia, Sumatra, Java and Borneo were part of the larger landmass of Sunda. Across deep channels to the east, New Guinea, Australia and Tasmania formed Sahul."
+      },
+      {
+        "heading": "Reading these maps",
+        "body": "This is one point in a glacial cycle. The surface and topography estimate ice and exposed land from a modern elevation grid, a uniform fall in sea level and an interpretation of the PALEOMAP ice margins. Regional changes in land height and sea level are unresolved. The borders layer shows modern borders for orientation.\n\nTemperature and precipitation are approximate annual fields derived from published PMIP4 charts. Precipitation includes snow as water equivalent. The gauges use an approximate global temperature, a model carbon dioxide concentration and a near-modern oxygen estimate."
+      },
+      {
+        "heading": "Sources",
+        "body": "C. R. Scotese, PALEOMAP Atlas, Map 2a. Scotese and Wright (2018), PALEOMAP PaleoDEMs.\n\nM. Kageyama et al. (2021), Climate of the Past 17, 1065–1089, <a href=\"https://doi.org/10.5194/cp-17-1065-2021\" target=\"_blank\" rel=\"noopener\">figures 2b and 6a</a>. Adapted by digitizing, smoothing and combining with modern fields under <a href=\"https://creativecommons.org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>."
+      }
+    ]
+  },
   "holocene": {
     "title": "The Holocene",
     "subtitle": "11,700 years ago to Present",

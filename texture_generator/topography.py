@@ -7,13 +7,17 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from frames import AGES, FRAMES, frame_id, parse_age
 from earth import load_dem, resize
 from generate import MASTER_WIDTH, TIERS, ocean_selection, read_settings
 from reference_data import HERE, WORK
 
-DEST = HERE.parent / "textures/topography"
+DEST = HERE.parent / "textures/topography/deep_time"
 PALETTE = HERE.parent / "data/topography.json"
-AGES = range(0, 541, 5)
+
+# Negative land elevations need a separate ramp from water depth.
+DEPRESSION = [(-1800, "#82465a"), (-1200, "#bd6b47"), (-600, "#eeb55f"),
+              (-200, "#dce084"), (0, "#549456")]
 
 
 def colors():
@@ -65,30 +69,50 @@ def repair(z, age):
             z[y, x] += (sample - z[y, x]) * (brush["opacity"].astype(np.float32) / 255)
 
 
-def tint(z, width):
+def tint(z, width, *, water_level=None):
     lut, zero = colors()
+    if water_level is not None:
+        if water_level.shape != z.shape:
+            raise ValueError("Bed and water level grids must match")
+        levels, colors_hex = zip(*DEPRESSION)
+        stops = np.array([list(bytes.fromhex(c[1:])) for c in colors_hex])
     rgb = np.empty((width // 2, width, 3), np.uint8)
     factor = z.shape[1] // width
     for start in range(0, len(rgb), 128):
-        band = z[start*factor:(start+128)*factor]
-        idx = np.clip(np.ceil(band), -zero, len(lut)-zero-1).astype(np.int32) + zero
-        rgb[start:start+128] = cv2.resize(lut[idx], (width, len(band)//factor), interpolation=cv2.INTER_AREA)
+        rows = slice(start*factor, (start+128)*factor)
+        bed = z[rows]
+        level = 0 if water_level is None else water_level[rows]
+        # Water depth is local. Dry elevations keep the global reference.
+        idx = np.clip(np.ceil(bed - level), -zero, len(lut)-zero-1).astype(np.int32) + zero
+        pixels = lut[idx]
+        if water_level is not None:
+            dry = (bed <= 0) & (bed > level)
+            if dry.any():
+                values = bed[dry]
+                pixels[dry] = np.rint(np.stack([np.interp(values, levels, c) for c in stops.T], axis=1))
+        rgb[start:start+128] = cv2.resize(pixels, (width, len(bed)//factor), interpolation=cv2.INTER_AREA)
     return rgb
 
 
-def elevation(age):
+def elevation(age, *, include_ice=False):
     """Canonical 8K elevation grid for the relief and climate maps."""
-    z = load_dem(MASTER_WIDTH, WORK / f"paleodems/{age//5+1}_paleodem_{age}.nc")
+    ice = None
+    if FRAMES[age]["source"] == "lgm":
+        import lgm
+        z, ice = lgm.terrain(MASTER_WIDTH)
+    else:
+        z = load_dem(MASTER_WIDTH, WORK / f"paleodems/{frame_id(age)}_paleodem_{age}.nc")
     if not np.isfinite(z).all():
         raise ValueError(f"Invalid elevation at {age} Ma")
     repair(z, age)
-    return z
+    return (z, ice) if include_ice else z
 
 
-def save_diffuse(root, tier, age, pixels, quality):
+def save_diffuse(root, tier, age, pixels, quality, *, index=None):
     folder = root / tier
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"earth_diffuse_{TIERS[tier][0]//1024}k_{age//5+1}.jpg"
+    suffix = frame_id(age) if index is None else index
+    path = folder / f"earth_diffuse_{TIERS[tier][0]//1024}k_{suffix}.jpg"
     tmp = path.with_suffix(".tmp.jpg")
     Image.fromarray(pixels).save(tmp, quality=quality, subsampling=0, optimize=True)
     tmp.replace(path)
@@ -106,7 +130,7 @@ def bake(age):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ages", type=int, nargs="+", choices=AGES, default=AGES)
+    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES, default=AGES)
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     ages = list(dict.fromkeys(args.ages))

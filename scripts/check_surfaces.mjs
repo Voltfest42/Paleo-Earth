@@ -20,7 +20,7 @@ assert(!html.includes('id="tourGuideBtn"') && html.includes('id="settingsRestart
 const js = path.dirname(path.join(site,entry));
 const app = read(path.join(js,'app.js'));
 assert(app.includes('new Globe(globeContainer)') && !app.includes('legacyNormals'));
-for (const name of ['climate','keyframes','topography','climate-maps']) JSON.parse(read(path.join(js,'../data',name+'.json')));
+for (const name of ['frames','summaries','wiki','climate','keyframes','topography','climate-maps']) JSON.parse(read(path.join(js,'../data',name+'.json')));
 const ctx = vm.createContext({window:{location:{hostname:'dev.paleo-earth.com'},innerWidth:1920,devicePixelRatio:1},
   navigator:{userAgent:'desktop'},document:{createElement:()=>({getContext:()=>({clearRect(){}})})},
   console,setTimeout,clearTimeout,performance,URL,TextDecoder,TextEncoder});
@@ -42,9 +42,7 @@ class Loader {
   load(url,ok,progress,fail) {
     requested.add(url);
     const reply=()=>{
-      // The staging patch reuses only the existing continent overlays.
-      const base=url.startsWith('textures/continents_') ? root : site;
-      if (url === missing || !fs.existsSync(path.join(base,url))) return fail(new Error(url));
+      if (url === missing || !fs.existsSync(path.join(site,url))) return fail(new Error(url));
       ok({url,dispose(){this.disposed=true}});
     };
     if (defer && !url.startsWith('textures/continents_')) pending.push(reply);
@@ -60,6 +58,21 @@ await deps.three.link(link);
 await deps.three.evaluate();
 deps['three/addons/controls/OrbitControls.js']=await evaluate('export class OrbitControls {}');
 deps['./config.js']=await evaluate(read(path.join(js,'config.js')));
+deps['./timeline.js']=await evaluate(read(path.join(js,'timeline.js')));
+// Link the shipped module graph as well as running the isolated components.
+// Catch a stale import or missing export in any of the entry point's dependencies.
+const graph = new Map();
+function sourceModule(filename) {
+  if (!graph.has(filename)) {
+    const source = read(path.join(js,filename));
+    graph.set(filename, new vm.SourceTextModule(source,{context:ctx, identifier:filename}));
+  }
+  return graph.get(filename);
+}
+await sourceModule('app.js').link(spec => {
+  if (!spec.startsWith('./')) return deps[spec];
+  return sourceModule(spec.slice(2).split('?')[0]);
+});
 const c=deps['./config.js'].namespace;
 assert(c.API_BASE.endsWith('/staging'));
 assert.equal(c.DEV_MODE,false);
@@ -72,7 +85,89 @@ const globe=new TestGlobe({clientWidth:1024,clientHeight:768,appendChild(){}});
 const mat=globe._globeMaterial;
 assert.equal(mat.normalScale.x,2);
 assert.equal(mat.normalScale.y,2);
-assert.equal(c.TEXTURE_FRAMES.length,109);
+const data = name => JSON.parse(read(path.join(js,'../data',name+'.json')));
+const frames = data('frames');
+c.configureFrames(frames);
+// A missing optional manifest still leaves the original timeline functional.
+assert.equal(c.texturePlan(.0209,'surface',100,true).frame.index,1);
+const recent = data('recent-frames');
+assert(app.includes("new URL('../data/recent-frames.json', import.meta.url)"));
+assert.throws(()=>c.configureRecentFrames({...recent,yearsBP:[0,21000,1000,2580000]}));
+assert.throws(()=>c.configureRecentFrames({...recent,yearsBP:recent.yearsBP.filter(y=>y!==64000)}));
+assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.filter(y=>y!==500000)}));
+assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.map(y=>y===140000?135000:y)}));
+assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.slice(0,-1)}));
+c.configureRecentFrames(recent);
+assert.equal(recent.yearsBP.length,230);
+const schedules = new Map([
+  [10000,recent.coarseBP],
+  [1000,recent.yearsBP.filter(y=>y<=500000 && y%1000===0)],
+  [100,recent.yearsBP.filter(y=>y<=100000)]
+]);
+assert.deepEqual([...schedules.values()].map(s=>s.length),[93,121,111]);
+assert.deepEqual(recent.coarseBP.slice(0,11),[0,10000,21000,30000,40000,50000,60000,70000,80000,90000,100000]);
+assert.deepEqual(schedules.get(1000).filter(y=>y>120000 && y%10000!==0),[125000,245000,275000,335000,415000,425000]);
+for (const [step,years] of schedules) {
+  for (const [i,year] of years.entries()) {
+    const ma=year/1e6;
+    for (const forward of [false,true]) {
+      const {frame,next}=c.texturePlan(ma,'surface',step,forward);
+      assert.equal(frame.year,year);
+      assert.equal(frame.estimated,year>120000);
+      assert.equal(next?.year,years[i+(forward?1:-1)]);
+    }
+    if (i) {
+      const mid=(year+years[i-1])/2;
+      assert.equal(c.texturePlan((mid-1)/1e6,'surface',step,true).frame.year,years[i-1]);
+      assert.equal(c.texturePlan(mid/1e6,'surface',step,true).frame.year,year);
+    }
+  }
+  for (const mode of modes) {
+    for (const year of recent.yearsBP) {
+      const {frame,next}=c.texturePlan(year/1e6,mode,step,true);
+      assert.equal(frame.index,c.getFrameForMa(year/1e6).index);
+      assert.equal(next?.year,undefined);
+    }
+  }
+  assert.equal(c.texturePlan(.026001,'surface',step,true).frame.year,step===10000 ? 30000 : 26000);
+  assert.equal(c.texturePlan(.1,'surface',step,true).frame.index,'100000bp');
+  assert.equal(c.texturePlan(.1,'surface',step,true).next?.year,years[years.indexOf(100000)+1]);
+  const beyond=(years.at(-1)+1)/1e6;
+  assert.equal(c.texturePlan(beyond,'surface',step,true).frame.index,c.getFrameForMa(beyond).index);
+}
+for (const year of recent.yearsBP) {
+  const {frame,next}=c.texturePlan(year/1e6,'surface',1e6,true);
+  assert.equal(frame.year,undefined);
+  assert.equal(next?.year,undefined);
+}
+assert.equal(c.texturePlan(.125,'surface',1000,true).frame.year,125000);
+assert.equal(c.texturePlan(.125,'surface',10000,true).frame.year,120000);
+assert.equal(c.texturePlan(.13,'surface',10000,true).frame.year,140000);
+assert.equal(c.texturePlan(2.59,'surface',10000,false).frame.ma,5);
+for (let y=0;y<=100000;y+=100) {
+  const {frame}=c.texturePlan(y/1e6,'surface',100,true);
+  assert(Math.abs(frame.year-y)<=1000, 'Gap in the Last 100 ka timeline at '+y);
+}
+assert.equal(c.texturePlan(.0265,'surface',100,true).frame.year,27000);
+assert.equal(c.texturePlan(.033,'surface',100,false).frame.year,34000);
+assert.equal(c.texturePlan(.1,'surface',1e6,false).frame.index,1);
+const count = frames.length;
+const stops = c.TIMELINE_STOPS;
+assert.equal(c.getFrameForMa(.021).index,110);
+assert.equal(c.getFrameForMa(.022).index,1);
+assert.equal(c.adjacentFrame(0,true).ma,.021);
+assert.equal(c.adjacentFrame(5,false).ma,.021);
+assert.equal(c.adjacentFrame(.021,true).ma,5);
+assert.equal(c.adjacentFrame(.021,false).ma,0);
+for (const frame of frames.filter(f=>f.event)) {
+  const kf = data('keyframes').find(k=>k.id===frame.event);
+  assert(kf && kf.ma===frame.ma && kf.snapRadius===0);
+  assert.deepEqual(kf.climateData,data('climate')[String(frame.ma)]);
+  assert(data('summaries')[frame.event]?.body && data('wiki')[frame.event]?.sections.length);
+}
+for (let ma=0; ma<=540; ma++) {
+  assert.equal(c.getFrameForMa(ma).index,Math.round(ma/5)+1);
+}
 assert(!app.includes('setNormalScale('));
 const expectedPaths=new Set();
 assert(globe.setBordersEnabled(true));
@@ -80,12 +175,12 @@ assert(globe.toggleContinents());
 for (const [q,s,r] of [['high',4,2],['medium',2,1],['low',1,1]]) {
   c.setTextureQuality(q);
   await globe.reloadTextures();
-  for(let ma=0;ma<=540;ma++) {
+  for(const ma of stops) {
     await globe.setMa(ma,'direct');
-    const i=Math.round(ma/5)+1;
-    assert.equal(globe._displayedMa, (i-1)*5);
+    const {index:i,ma:ageShown}=c.getFrameForMa(ma);
+    assert.equal(globe._displayedMa, ageShown);
     for(const [tex,ch,k] of [[mat.map,'diffuse',s],[mat.normalMap,'normal',s],[mat.roughnessMap,'roughness',r]]) {
-      const expected=`textures/surface/${q}/earth_${ch}_${k}k_${i}.jpg`;
+      const expected=`textures/surface/deep_time/${q}/earth_${ch}_${k}k_${i}.jpg`;
       assert.equal(tex.url,expected);
       assert(!tex.disposed);
       assert.equal(tex.colorSpace,ch==='diffuse'?api.SRGBColorSpace:api.NoColorSpace);
@@ -93,8 +188,8 @@ for (const [q,s,r] of [['high',4,2],['medium',2,1],['low',1,1]]) {
     }
     const overlays = {
       bordersMap: `textures/borders/${q}/earth_borders_${s}k_${i}.png`,
-      continentIdMap: `textures/continents_color_id/earth_continent_id_2k_${i}.png`,
-      continentOutlineMap: `textures/continents_outlines/earth_continent_outline_2k_${i}.png`
+      continentIdMap: `textures/continents_color_id/deep_time/medium/earth_continent_id_2k_${i}.png`,
+      continentOutlineMap: `textures/continents_outlines/deep_time/medium/earth_continent_outline_2k_${i}.png`
     };
     for (const [uniform,expected] of Object.entries(overlays)) {
       const tex=globe._customUniforms[uniform].value;
@@ -105,7 +200,7 @@ for (const [q,s,r] of [['high',4,2],['medium',2,1],['low',1,1]]) {
     assert(globe._cache._map.size<=c.TEXTURE_CACHE_SIZE);
   }
 }
-assert.equal(expectedPaths.size,981+327+218);
+assert.equal(expectedPaths.size,count*14);
 assert.deepEqual(requested,expectedPaths);
 c.setTextureQuality('high');
 await globe.reloadTextures();
@@ -133,11 +228,11 @@ for (const mode of modes) {
   for (const [q,s] of [['medium',2],['high',4],['low',1]]) {
     c.setTextureQuality(q);
     await globe.reloadTextures();
-    for (let ma=540;ma>=0;ma--) {
+    for (const ma of [...stops].reverse()) {
       await globe.setMa(ma,'play');
-      const i=Math.round(ma/5)+1;
-      assert.equal(globe._displayedMa,(i-1)*5);
-      assert.equal(mat.map.url,`textures/${mode}/${q}/earth_diffuse_${s}k_${i}.jpg`);
+      const {index:i,ma:ageShown}=c.getFrameForMa(ma);
+      assert.equal(globe._displayedMa,ageShown);
+      assert.equal(mat.map.url,`textures/${mode}/deep_time/${q}/earth_diffuse_${s}k_${i}.jpg`);
       assert.equal(mat.map.colorSpace,api.SRGBColorSpace);
       assert.equal(mat.normalMap,null);
       assert.equal(mat.roughnessMap,null);
@@ -151,8 +246,8 @@ for (const mode of modes) {
     }
   }
   const images=[...requested].filter(x=>x.endsWith('.jpg'));
-  assert.equal(images.length,327);
-  assert(images.every(x=>x.startsWith(`textures/${mode}/`) && x.includes('/earth_diffuse_')));
+  assert.equal(images.length,count*3);
+  assert(images.every(x=>x.startsWith(`textures/${mode}/deep_time/`) && x.includes('/earth_diffuse_')));
 }
 // A late temperature texture must never replace a more recently selected map.
 defer=true;
@@ -178,7 +273,7 @@ assert.equal(mat.roughnessMap.url,c.roughnessPath(1,0));
 assert.equal(mat.normalScale.x,2);
 assert.equal(globe._customUniforms.reliefGain.value,0);
 const good=mat.map;
-missing='textures/topography/low/earth_diffuse_1k_1.jpg';
+missing='textures/topography/deep_time/low/earth_diffuse_1k_1.jpg';
 const warnings=[];
 ctx.console={warn:msg=>warnings.push(msg)};
 await globe.setMapMode('topography');
@@ -277,5 +372,405 @@ gauges.setVisible('co2',false);
 gauges.updateGauges({co2Ppm:711});
 gauges.setVisible('co2',true);
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'711 ppm');
+gauges.updateGauges(undefined);
+gauges.setVisible('co2',false);
+gauges.setVisible('co2',true);
+assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
+gauges.updateGauges(data('climate')['0.021']);
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'190 ppm');
 
-console.log('Verified 981 surfaces, 981 diffuse-only maps, 327 borders and 218 continent overlays. All four modes passed 541 ages per tier, in-flight switches and failed-load recovery. All eight gauge combinations passed.');
+// Exercise keyboard, shortcut, drag and playback with real slider handlers.
+{
+const sliderElement = () => ({
+  ...element(), style: {setProperty(k,v){this[k]=v}},
+  appendChild(item) {
+    item.remove=()=>this.children.splice(this.children.indexOf(item),1);
+    this.children.push(item);
+  },
+  querySelectorAll(){ return [...this.children]; }, querySelector(){return element();},
+  dispatchEvent(){}, showModal(){this.open=true;}, close(){this.open=false;}, select(){}, focus(){}
+});
+const timelineControls = ['timeScale','timelineOut','timelineIn','timelineOverview','timeStep',
+  'sliderAxis','geologicTimeBar','ageDialog','ageAmount','ageUnit','ageError','ageForm',
+  'ageCancel','sliderPresentBtn','sliderPlayBtn'];
+const ui = {};
+for (const id of timelineControls) {
+  assert(html.includes('id="' + id + '"'),id);
+  ui[id] = sliderElement();
+}
+ctx.document.getElementById = id=>ui[id];
+ctx.Event = Event;
+ctx.document.createElement = sliderElement;
+ctx.CustomEvent = class {constructor(type,options) { this.type=type; this.detail=options.detail; }};
+let tick;
+ctx.requestAnimationFrame = fn => {tick=fn; return 1;};
+const {Slider, nearestStop} = (await evaluate(read(path.join(js,'slider.js')))).namespace;
+assert.equal(nearestStop(.25),0);
+assert.equal(nearestStop(.021),.021);
+const input = sliderElement(), maLabel = sliderElement(), controlsRow = sliderElement();
+maLabel.parentElement = controlsRow;
+const changes = [];
+const track=sliderElement(), period=sliderElement();
+const timelineHost={...element(),dispatchEvent(e){ changes.push(e); this[e.type]?.(e); }};
+const slider = new Slider(timelineHost, input, track,
+                          maLabel, period, sliderElement(), data('keyframes'),ui.sliderPlayBtn);
+slider.setMa(0);
+const shortcut = controlsRow.children.find(el=>el.textContent.includes('21 ka'));
+shortcut.click();
+assert.equal(slider.currentMa,.021);
+assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
+assert.equal(input.value,'0.021');
+assert.equal(maLabel.textContent,'21 ka');
+assert.equal(changes.at(-1).type,'keyframesettle');
+shortcut.click();
+assert.equal(slider.activeKeyframe.id,'holocene');
+const arrow = key => input.keydown({key, preventDefault(){}});
+arrow('ArrowLeft');
+assert.equal(slider.currentMa,.021);
+arrow('ArrowLeft');
+assert.equal(slider.currentMa,1);
+assert.equal(slider.activeKeyframe.id,'early_quaternary');
+arrow('ArrowRight');
+assert.equal(slider.currentMa,.021);
+input.value='2.9';
+input.input();
+input.change();
+assert.equal(slider.currentMa,3);
+assert.equal(changes.at(-1).detail.ma,3);
+slider.reset();
+slider.play();
+const startTime = slider._lastPlayTimestamp;
+tick(startTime+50);
+assert.equal(slider.currentMa,.021);
+tick(startTime+1250);
+assert.equal(slider.currentMa,.021);
+// First animation tick after the hold must not briefly return to Today.
+tick(startTime+1856);
+assert.equal(slider.currentMa,.021);
+assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
+tick(startTime+1900);
+assert.equal(slider.currentMa,1);
+slider.pause();
+slider.setMa(540);
+slider.play();
+tick(slider._lastPlayTimestamp+500);
+assert.equal(slider.currentMa,.021);
+slider.pause();
+const {ageFromText, timeWindow, SCALES, bindTimelineData, recentContext} = deps['./timeline.js'].namespace;
+for (const [age, context] of [[.0117,'holocene'],[.0118,'late_pleistocene'],[.129,'late_pleistocene'],
+                              [.13,'mid_pleistocene'],[.774,'mid_pleistocene'],[1,'early_quaternary']]) {
+  assert.equal(recentContext(age),context);
+  assert(data('summaries')[context]?.body && data('wiki')[context]?.sections.length);
+}
+assert.equal(data('climate')['1'].co2Ppm,220);
+assert(!data('keyframes').find(k=>k.id==='mid_pleistocene').climateData);
+assert.equal(ageFromText('14,500','years'),.0145);
+assert.equal(ageFromText('14,5','ka'),.0145);
+assert.equal(ageFromText('0.021 Ma','ka'),.021);
+assert.equal(ageFromText('8.2 ka','Ma'),.0082);
+assert.equal(ageFromText('100 years','ka'),.0001);
+for(const bad of ['','-1','a','0.0000001','540.000001','1 2','Infinity','1e3','1..5','100ka Ma']) {
+  assert.equal(ageFromText(bad,'Ma'), null, bad);
+}
+assert.equal(ui.timeScale.children.length,4);
+assert.equal(ui.geologicTimeBar.children.length,12);
+slider.setMa(127);
+ui.timelineIn.click();
+assert.equal(slider.currentMa,5);
+assert.equal(ui.timelineOverview.hidden,false);
+assert.equal(ui.geologicTimeBar.children.length,3);
+assert.equal(input.max,'5');
+assert.equal(ui.sliderAxis.children[0].textContent,'5 Ma');
+ui.timelineIn.click();
+assert.equal(slider.currentMa,.5);
+assert.equal(period.textContent,'Middle Pleistocene');
+assert.equal(track.children.length,4);
+assert.equal(ui.sliderAxis.children[0].textContent,'500 ka');
+input.value='0.02083';
+input.input();
+input.change();
+assert.equal(slider.currentMa,.021);
+assert.equal(slider.activeKeyframe.id,'last_glacial_maximum');
+ui.timelineIn.click();
+assert.equal(slider.currentMa,.021);
+assert.equal(ui.timelineIn.disabled,true);
+assert.equal(ui.geologicTimeBar.children.length,4);
+assert.equal(track.children.length,2);
+assert.equal(ui.timeStep.textContent,'Step · 100 years');
+arrow('ArrowRight');
+assert.equal(slider.currentMa,.0209);
+assert.equal(slider.activeKeyframe.id,'late_pleistocene');
+assert.equal(c.getFrameForMa(slider.currentMa).ma,0);
+arrow('ArrowLeft');
+assert.equal(slider.currentMa,.021);
+arrow('ArrowLeft');
+assert.equal(slider.currentMa,.0211);
+ui.timelineOverview.click();
+assert.equal(slider.currentMa,.0211);
+assert.equal(slider.scaleIndex,0);
+assert.equal(ui.timelineOut.disabled,true);
+arrow('ArrowRight');
+assert.equal(slider.currentMa,.021);
+maLabel.click();
+assert.equal(ui.ageDialog.open,true);
+ui.ageAmount.value='541 Ma';
+ui.ageForm.submit({preventDefault(){}});
+assert(ui.ageError.textContent && ui.ageDialog.open);
+ui.ageAmount.value='14.5 ka';
+ui.ageForm.submit({preventDefault(){}});
+assert.equal(slider.scaleIndex,3);
+assert.equal(ui.ageDialog.open,false);
+assert.equal(slider.currentMa,.0145);
+assert.equal(changes.at(-1).detail.ma,.0145);
+assert.equal(slider.activeKeyframe.id,'late_pleistocene');
+ui.geologicTimeBar.children[0].click();
+assert.equal(slider.activeKeyframe.id,'holocene');
+assert.equal(period.textContent,'Meghalayan');
+track.children.find(x=>x.title.includes('Maximum')).click();
+assert.equal(slider.currentMa,.021);
+ui.timelineOut.click();
+assert.equal(slider.scaleIndex,2);
+ui.timeScale.value='1';
+ui.timeScale.change();
+assert.equal(slider.currentMa,.021);
+ui.sliderPresentBtn.click();
+assert(slider._isPlaying);
+ui.timelineIn.click();
+assert(!slider._isPlaying);
+for (const [i, scale] of SCALES.entries()) {
+  const w=timeWindow(scale);
+  // The 5 Ma view also retains the off-grid 21 ka event between 20 and 30 ka.
+  const extra = recent.yearsBP.filter(y => y%100 !== 0).length;
+  assert.equal(w.grid.length,[541,502,501,1001+extra][i]);
+  for (const y of schedules.get(scale.stepYears) ?? []) assert(w.grid.includes(y/1e6));
+  assert.equal(w.holds.length,1);
+  assert(w.stops.includes(.021));
+  assert(w.bands.every(b=> b.start>=w.min && b.end<=w.max && b.end>b.start));
+  for (const age of w.stops) {
+    assert.equal(nearestStop(age,w),age);
+    assert(c.getFrameForMa(age));
+  }
+  for(const direction of [1,-1]) {
+    const end=direction===1 ? w.max : w.min;
+    slider.setMa(end,i);
+    const button=direction===1 ? ui.sliderPlayBtn : ui.sliderPresentBtn;
+    button.click();
+    assert.equal(slider.currentMa,direction===1 ? w.min : w.max);
+    const t=slider._lastPlayTimestamp;
+    tick(t+25000);
+    assert.equal(slider.currentMa,.021);
+    tick(t+26799);
+    assert.equal(slider.currentMa,.021);
+    tick(t+55000);
+    assert.equal(slider.currentMa,end);
+    assert.equal(slider._isPlaying,false);
+    assert.equal(changes.at(-1).type,'keyframesettle');
+  }
+}
+
+// Exercise the real bindings, including the case where the globe is still
+// showing the preceding reconstruction while a new texture loads.
+const gaugeOption = {...element(), value:'co2'};
+const sources = element(), chat = {setSelectedAge(ma) { this.age=ma; }};
+for (const key of gaugeKeys) gauges.setVisible(key,false);
+await globe.setMa(0);
+bindTimelineData({slider,globe,gauges,chat,keyframes:data('keyframes'),climateTimeline:data('climate'),
+  container:timelineHost,sources,gaugeContainer:container,gaugeOptions:[gaugeOption]});
+slider.setMa(.045,3);
+assert.equal(chat.age,.045);
+assert.equal(sources.textContent,'Globe · Today');
+await flush();
+assert.equal(globe.displayedMa,.046);
+assert.equal(sources.textContent,'Globe · 46 ka');
+gaugeOption.checked = true;
+gaugeOption.change();
+assert(sources.textContent.includes('No gauge data'));
+assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
+slider.setMa(.021);
+assert(sources.textContent.includes('Globe · 46 ka'));
+await new Promise(r=>setImmediate(r));
+assert.equal(globe.displayedMa,.021);
+assert.equal(sources.textContent,'');
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'190 ppm');
+slider.setMa(.0211);
+await new Promise(r=>setImmediate(r));
+assert.equal(globe.displayedMa,.021);
+assert(sources.textContent.includes('Globe · 21 ka'));
+assert(mat.map.url.endsWith('_21000bp.jpg'));
+assert.equal(chat.age,.0211);
+assert.equal(gauges._gauges.co2.valueEl.textContent,'—');
+slider.setScale(0);
+await flush();
+assert.equal(slider.currentMa,.0211);
+assert.equal(globe.displayedMa,0);
+assert.equal(mat.map.url,c.diffusePath(1,0));
+slider.setMa(0,3);
+await flush();
+assert(mat.map.url.endsWith('_00000bp.jpg'));
+slider.setMa(.00125);
+await flush();
+assert.equal(globe.displayedMa,.00125);
+slider.setScale(2);
+await flush();
+assert.equal(slider.currentMa,.00125);
+assert.equal(globe.displayedMa,.001);
+slider.setScale(3);
+await flush();
+assert.equal(globe.displayedMa,.00125);
+slider.setMa(.1,3);
+await flush();
+assert.equal(globe.displayedMa,.1);
+assert(mat.map.url.endsWith('_100000bp.jpg'));
+slider.setScale(2);
+await flush();
+assert.equal(globe.displayedMa,.1);
+assert.equal(slider.currentMa,.1);
+slider.setMa(.101,2);
+await flush();
+assert.equal(globe.displayedMa,.102);
+assert.equal(globe.estimatedSurface,false);
+slider.setMa(.125,2);
+await flush();
+assert.equal(globe.displayedMa,.125);
+assert(sources.textContent.includes('Estimated globe · 125 ka'));
+assert(sources.title.includes('120 ka'));
+slider.setScale(1);
+await flush();
+assert.equal(slider.currentMa,.125);
+assert.equal(globe.displayedMa,.12);
+assert(!sources.textContent.includes('Estimated'));
+slider.setMa(.5,2);
+await flush();
+assert.equal(globe.displayedMa,.5);
+slider.setMa(2.58,1);
+await flush();
+assert(mat.map.url.endsWith('_2580000bp.jpg'));
+assert(sources.textContent.includes('Estimated globe · 2.58 Ma'));
+await globe.setMapMode('temperature');
+assert.equal(globe.displayedMa,5);
+assert(!sources.textContent.includes('Estimated'));
+await globe.setMapMode('surface');
+assert.equal(globe.displayedMa,2.58);
+slider.setMa(2.59,1);
+await flush();
+assert.equal(globe.displayedMa,5);
+assert(!sources.textContent.includes('Estimated'));
+slider.setMa(1,1);
+assert.equal(gauges._gauges.co2.barValueEl.textContent,'220 ppm');
+}
+await flush();
+const recentLoads = () => [...requested].filter(x=>x.includes('/recent/'));
+const diffuseAges = () => recentLoads().filter(x=>x.includes('earth_diffuse_')).map(x=>Number(x.match(/_(\d+)bp\.jpg$/)[1]));
+
+// Drag debouncing must not strand cancelled promises or defer a settled age.
+requested.clear();
+const skipped=[.003,.00325,.0035,.00375].map(ma=>globe.setMa(ma,'drag',100));
+assert.deepEqual(recentLoads(),[]);
+const released=globe.setMa(.00375,'settle',100);
+assert(diffuseAges().includes(3750));
+await Promise.all([...skipped,released]);
+assert.equal(globe.displayedMa,.00375);
+assert.deepEqual(diffuseAges(),[3750,4000]);
+
+// Hold one frame in flight, then send a burst of playback ticks. Only the
+// final target should follow it. Reverse playback should prefetch younger.
+await globe.reloadTextures();
+requested.clear();
+defer=true;
+const burst=[.002,.00175,.0015,.00125,.001].map(ma=>globe.setMa(ma,'play',100,-1));
+assert.equal(pending.length,3);
+assert.deepEqual(diffuseAges(),[2000]);
+defer=false;
+for (const resolve of pending.splice(0)) resolve();
+await Promise.all(burst);
+assert.equal(globe.displayedMa,.001);
+assert.deepEqual(diffuseAges(),[2000,1000,750]);
+
+// A zoom change at exactly the same age must invalidate the slow surface
+// load and the queued sample, even if a newer deep-time frame isn't ready.
+defer=true;
+const slow=globe.setMa(.003,'play',100);
+const queued=globe.setMa(.00325,'play',100);
+assert.equal(pending.length,3);
+const oldJobs=pending.splice(0);
+requested.clear();
+const deep=globe.setMa(.00325,'direct',1e6);
+for (const resolve of oldJobs) resolve();
+await Promise.all([slow,queued]);
+assert.equal(globe.displayedMa,.001);
+defer=false;
+for (const resolve of pending.splice(0)) resolve();
+await deep;
+assert.equal(globe.displayedMa,0);
+assert.deepEqual(recentLoads(),[]);
+for (const ma of [0,.021]) {
+  await globe.setMa(ma,'direct',100);
+  assert(mat.map.url.endsWith('bp.jpg'));
+  requested.clear();
+  await globe.setMa(ma,'direct',1e6);
+  assert.equal(mat.map.url,c.diffusePath(ma?110:1,ma));
+  assert.deepEqual(recentLoads(),[]);
+}
+
+// Keep the actual date while a thematic mode displays a coarser reference.
+await globe.setMa(.0024,'direct',100);
+for (const mode of modes) {
+  requested.clear();
+  await globe.setMapMode(mode);
+  assert.equal(globe.displayedMa,0);
+  await globe.setMa(.021,'direct',100);
+  assert.equal(globe.displayedMa,.021);
+  await globe.setMa(.0024,'direct',100);
+  assert.deepEqual(recentLoads(),[]);
+  await globe.setMapMode('surface');
+  assert.equal(globe.displayedMa,.0025);
+}
+globe.setContinentsEnabled(false);
+globe.setBordersEnabled(false);
+await globe.setMa(.00275,'direct',100);
+globe.setContinentsEnabled(true);
+globe.setBordersEnabled(true);
+await flush();
+assert(globe._customUniforms.continentOutlineMap.value.url.endsWith('_02750bp.png'));
+assert.equal(globe._customUniforms.bordersMap.value.url,c.bordersPath(1,0));
+
+// A failed recent channel must leave the entire previous surface on screen.
+const visible=mat.map;
+missing=c.normalPath('06000bp');
+await globe.setMa(.006,'direct',100);
+assert.equal(mat.map,visible);
+assert(!visible.disposed);
+missing=null;
+await globe.setMa(.006,'direct',100);
+assert.equal(globe.displayedMa,.006);
+assert.equal(warnings.length,2);
+
+// Walk each schedule with an empty recent cache, including lookahead.
+// Check the selected file against the deployed folder and suffix, independent
+// of the path builder used by the app.
+for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
+  c.setTextureQuality(q);
+  for (const [step,years] of schedules) {
+    await globe.setMa(0,'direct',1e6);
+    await globe.reloadTextures();
+    requested.clear();
+    for (const year of years) {
+      const age=year/1e6, suffix=String(year).padStart(5,'0')+'bp';
+      await globe.setMa(age,'play',step,1);
+      assert.equal(globe.displayedMa,age);
+      for (const [texture,name,k] of [[mat.map,'diffuse',s],[mat.normalMap,'normal',s],[mat.roughnessMap,'roughness',r]]) {
+        assert.equal(texture.url,`textures/surface/recent/${q}/earth_${name}_${k}k_${suffix}.jpg`);
+        assert(!texture.disposed);
+      }
+      const u=globe._customUniforms;
+      assert.equal(u.continentOutlineMap.value.url,`textures/continents_outlines/recent/medium/earth_continent_outline_2k_${suffix}.png`);
+      assert.equal(u.continentIdMap.value.url,`textures/continents_color_id/recent/medium/earth_continent_id_2k_${suffix}.png`);
+      assert.equal(u.bordersMap.value.url,c.bordersPath(1,0));
+      assert(globe._cache._map.size<=c.TEXTURE_CACHE_SIZE);
+    }
+    assert.deepEqual(diffuseAges(),years);
+    assert.equal(recentLoads().length,5*years.length);
+  }
+}
+assert.equal(warnings.length,2);
+console.log('Verified',count,'main frames and',recent.yearsBP.length,'recent surfaces across three tiers, four time scales, playback, layers and gauges.');

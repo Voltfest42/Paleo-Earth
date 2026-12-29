@@ -161,8 +161,9 @@ Text Window Tabs:
 - Text-to-Speech (TTS): Speaker buttons in the top right allow the user to have texts or chat responses read aloud.
 
 Timeline Slider (Bottom of Globe Window):
-- Features a geological timescale ribbon. Drag the knob to move through time (textures update every 5 million years).
-- Play button: auto-plays the timeline animation.
+- Select Deep time, Last 5 Ma, Last 500 ka or Last 100 ka. The magnifiers change scale. Click the displayed age to enter a date in years, ka or Ma.
+- The left playback button travels into the past and the right button travels toward today. Click the active button to pause. The ribbon jumps to time intervals.
+- Globe textures are available at discrete ages. When the globe date differs from the selection it is shown separately. Blank gauges mean that the date has no reading.
 - Keyframes: Snap points along the timeline. Period keyframes broadly describe the era. Event keyframes (marked with yellow dots) describe specific historical events (like mass extinctions).
 
 Globe Window Overlays & Controls:

@@ -1,18 +1,73 @@
-"""Build a self-contained, medium-quality comparison with the app's globe and key."""
+"""Build a self-contained map comparison, with optional 4K candidate and overlays."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 import review
+from frames import FRAMES, parse_age
 from reference_data import HERE
 
 ROOT = HERE.parent
-SAMPLES = (0, 10, 20, 30, 65, 100, 150, 250, 305, 445, 540)
+SAMPLES = (0, .021, 10, 20, 30, 65, 100, 150, 250, 305, 445, 540)
 
 
-def build(target):
-    imports, license_text = review.renderer()
+def candidate_schedule(folders, references=()):
+    """Keep local candidates out of the application's frame manifest."""
+    from build_reconstruction import verify
+    rows = list(FRAMES.values())
+    ages = set(references)
+    roots = {}
+    events = {}
+    if ages - FRAMES.keys():
+        raise ValueError("Reference ages must exist in the application schedule")
+    for folder in folders:
+        meta = json.loads((folder / "bake.json").read_text())
+        age, idx = meta["ma"], meta["index"]
+        if age in FRAMES or age in roots or idx in {r["index"] for r in rows}:
+            raise ValueError("This candidate conflicts with a scheduled frame")
+        if verify(folder, idx) != meta["output_sha256"]:
+            raise ValueError(f"Candidate textures changed after baking at {age} Ma")
+        for anchor in meta["anchors"]:
+            if anchor not in FRAMES:
+                raise ValueError(f"Missing anchor {anchor} Ma")
+            ages.add(anchor)
+        roots[age] = folder
+        if "event" in meta:
+            events[age] = meta["event"]
+        ages.add(age)
+        rows.append(dict(ma=age, index=idx))
+    return sorted(ages), sorted(rows, key=lambda row: row["ma"]), roots, events
+
+
+def basin_key():
+    from topography import DEPRESSION
+    colors = ",".join(color for _, color in DEPRESSION)
+    labels = "".join(f'<span style="left:{100*i/(len(DEPRESSION)-1)}%">{value}</span>'
+                     for i, (value, _) in enumerate(DEPRESSION))
+    return ('<div class="map-scales" id="basinKey" hidden>Exposed basin floor (m)'
+            f'<div class="map-ramp" style="background-image:linear-gradient(to right,{colors})">{labels}</div>'
+            '<p>Land is relative to global sea level. Water depth is measured from the local surface.</p></div>')
+
+
+def build(target, initial=0, *, candidate=None, series=(), references=()):
+    ages, rows, roots = SAMPLES, list(FRAMES.values()), {}
+    links, events = {}, {}
+    if candidate or series:
+        from build_reconstruction import candidate_path
+        ages, rows, roots, events = candidate_schedule([candidate] if candidate else series, references)
+        initial = min(roots)
+        if series:
+            for age, folder in roots.items():
+                path = folder / "review.html"
+                if not path.is_file():
+                    raise FileNotFoundError(path)
+                links[age] = quote(Path(os.path.relpath(path, target.parent)).as_posix())
+    tier, size = ("high", 4) if candidate else ("medium", 2)
+    ids = {row["ma"]: row["index"] for row in rows if row["ma"] in ages}
+    imports, license_text = review.renderer(rows)
     app = (ROOT / "js/app.js").read_text(encoding="utf-8")
     key_js = app[app.index("function initViewMenus("):app.index("function initFullscreen(")]
     key_js = key_js.replace("new URL(`../data/${name}.json`, import.meta.url)", "name")
@@ -23,27 +78,73 @@ def build(target):
     previews = "images/map-types.jpg"
     button = button.replace(previews, review.url((ROOT / previews).read_bytes(), "image/jpeg"))
     key = re.search(r'<details id="mapLegend".*?id="mapNotice".*?</div>', index, re.S)[0]
+    if events:
+        key = key.replace("</details>", basin_key() + "</details>")
     maps = {}
-    for ma in SAMPLES:
+    for ma in ages:
+        root = roots.get(ma, ROOT)
+        suffix = ids[ma]
+        def image(name, mime):
+            source = candidate_path(root, name) if ma in roots else name
+            return review.url((root / source).read_bytes(), mime)
+
         for mode in ("surface", "topography", "temperature", "rainfall"):
             for channel in ("diffuse", "normal", "roughness"):
                 if mode != "surface" and channel != "diffuse":
                     continue
-                size = 1 if channel == "roughness" else 2
-                name = f"textures/{mode}/medium/earth_{channel}_{size}k_{ma//5+1}.jpg"
-                maps[name] = review.url((ROOT / name).read_bytes(), "image/jpeg")
+                k = size//2 if channel == "roughness" else size
+                name = f"textures/{mode}/deep_time/{tier}/earth_{channel}_{k}k_{suffix}.jpg"
+                maps[name] = image(name, "image/jpeg")
+        if roots:
+            for name in (f"textures/borders/{tier}/earth_borders_{size}k_{suffix}.png",
+                         f"textures/continents_color_id/deep_time/medium/earth_continent_id_2k_{suffix}.png",
+                         f"textures/continents_outlines/deep_time/medium/earth_continent_outline_2k_{suffix}.png"):
+                maps[name] = image(name, "image/png")
     page = (HERE / "topography.template.html").read_text(encoding="utf-8")
-    values = dict(IMPORTS=imports, LICENSE=license_text, BUTTON=button, KEY=key, KEY_JS=key_js,
+    values = dict(INITIAL=json.dumps(initial), IMPORTS=imports, LICENSE=license_text, BUTTON=button, KEY=key, KEY_JS=key_js,
                   CSS=(ROOT / "style.css").read_text(encoding="utf-8"),
-                  STOPS=json.dumps(palettes), AGES=json.dumps(SAMPLES), MAPS=json.dumps(maps))
+                  STOPS=json.dumps(palettes), AGES=json.dumps(ages), IDS=json.dumps(ids), MAPS=json.dumps(maps),
+                  CANDIDATE=json.dumps(bool(roots)), REVIEWS=json.dumps(links), EVENTS=json.dumps(events),
+                  TIER=tier, SIZE=size,
+                  TITLE="Reconstruction series" if series else "Plate reconstruction" if candidate else "Climate and topography")
+    if series:
+        page = page.replace("<small>Scotese", "<small>GPlates · Interpolated geography and climate · Scotese")
+    if candidate is not None:
+        link = (' · <a href="../validation/index.html">Validation</a>' if
+                (target.parent.parent / "validation/index.html").exists() else '')
+        if initial in events:
+            event = events[initial]
+            link += (f' · <a href="https://doi.org/{event["doi"]}" target="_blank" rel="noopener">'
+                     f'Model {event["model"]} at {event["model_ma"]} Ma</a>')
+            original = candidate.parent / "background" / candidate.name / "review.html"
+            if original.is_file():
+                url = quote(Path(os.path.relpath(original, target.parent)).as_posix())
+                link += f' · <a href="{url}" target="_blank" rel="noopener">Before drawdown</a>'
+        page = re.sub(r"<small>.*?</small>", '<small>Scotese (2016) · PALEOMAP · GPlates · '
+                      f'Interpolated elevation and climate{link}</small>', page)
     for name, value in values.items():
-        page = page.replace(f"__{name}__", value)
+        page = page.replace(f"__{name}__", str(value))
     target.parent.mkdir(exist_ok=True, parents=True)
     target.write_text(page, encoding="utf-8")
-    print(f"Saved {len(maps)} embedded JPEGs at {target}")
+    print(f"Saved {len(maps)} embedded maps at {target}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=HERE / "output/maps/review.html")
-    build(parser.parse_args().out)
+    parser.add_argument("--out", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--candidate", type=Path, help="Local reconstruction folder to compare at 4K")
+    mode.add_argument("--series", type=parse_age, nargs="+", help="Compare candidate ages in one 2K viewer")
+    parser.add_argument("--references", type=parse_age, nargs="+", default=[],
+                        help="Also include these scheduled ages alongside the series anchors")
+    parser.add_argument("--initial", type=float, choices=SAMPLES, default=0)
+    args = parser.parse_args()
+    default = (args.candidate if args.candidate else HERE / "output/maps") / "review.html"
+    if args.series:
+        from build_reconstruction import OUTPUT, name
+        build(args.out or OUTPUT / "index.html", series=[OUTPUT / name(a) for a in args.series],
+              references=args.references)
+    else:
+        if args.references:
+            parser.error("--references requires --series")
+        build(args.out or default, args.initial, candidate=args.candidate)

@@ -544,6 +544,7 @@ html, body {
 
 /* â”€â”€â”€ Globe footer (gauges + slider) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .globe-footer {
+  container: timeline / inline-size;
   height: auto;
   flex-shrink: 0;
   background: rgba(0,0,0,0.45);
@@ -621,13 +622,110 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 2px;
+  gap: 12px;
+}
+
+.frame-shortcut {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid var(--border-accent);
+  border-radius: 6px;
+  padding: 5px 9px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.frame-shortcut:hover, .frame-shortcut:focus-visible {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.slider-label-row .slider-period-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
 }
 
 .slider-controls-group {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.timeline-playback, .time-zoom, .time-context, .age-actions, .age-fields {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-zoom {
+  border: 1px solid var(--border-accent);
+  background: #101c2c;
+  border-radius: 8px;
+  overflow: hidden;
+  gap: 0;
+  flex-shrink: 0;
+}
+.time-zoom button, #timeScale {
+  height: 30px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--text-primary);
+  border: none;
+  padding: 0 6px;
+  cursor: pointer;
+  color-scheme: dark;
+}
+#timeScale { border-inline: 1px solid var(--border); padding-right: 3px; }
+#timeScale option { background: #101c2c; }
+.time-zoom button { display: grid; place-items: center; width: 32px; color: var(--accent-hover); }
+.time-zoom svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.time-zoom button:disabled { opacity: .35; cursor: default; }
+.time-zoom :enabled:hover { background-color: var(--accent-dim); }
+.time-zoom :focus-visible, .period-block:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+
+.time-context {
+  color: #97acc7;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  gap: 14px;
+  margin-bottom: 3px;
+}
+#timeSources { margin-left: auto; color: #c3d3e6; }
+#timelineOverview:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: transparent;
+  border: none;
+  color: var(--accent-hover);
+  font: inherit;
+  cursor: pointer;
+}
+#timelineOverview:hover { color: white; }
+.time-miniature {
+  width: clamp(60px, 12cqw, 160px);
+  height: 5px;
+  border-radius: 2px;
+  position: relative;
+  box-shadow: inset 0 0 0 4px #07132377;
+}
+.time-miniature::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  inset-block: -2px;
+  width: max(2px, var(--extent));
+  background: white;
+  box-shadow: 0 0 5px #fff8;
 }
 
 .play-btn {
@@ -653,9 +751,9 @@ html, body {
   margin-left: 1px; /* Optical center alignment for play triangle */
 }
 
-.play-btn.playing svg {
-  margin-left: 0;
-}
+.play-btn.playing svg { display: none; }
+.play-btn.playing::before { content: ''; width: 9px; height: 11px; border-inline: 3px solid; }
+#sliderPlayBtn svg { margin: 0 1px 0 0; }
 
 .play-btn:hover {
   background: var(--accent);
@@ -672,12 +770,20 @@ html, body {
 }
 
 .slider-ma-label {
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed #8299b6;
+  padding: 5px 0;
+  cursor: pointer;
+  white-space: nowrap;
   font-size: 18px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
+.slider-ma-label:hover { color: var(--accent-hover); }
 
 .slider-period-label {
   font-size: 12px;
@@ -687,10 +793,10 @@ html, body {
 
 .slider-wrapper {
   position: relative;
+  display: flex;
 }
 
-/* Marker overlay sits above the track but below the thumb.
-   Inset by --slider-thumb-radius on both ends so 0%..100% matches the thumb center's travel range. */
+/* Match the range thumb's travel and let drags pass through the overlay. */
 .slider-track-overlay {
   position: absolute;
   top: 0;
@@ -698,11 +804,13 @@ html, body {
   right: var(--slider-thumb-radius, 8px);
   height: 100%;
   pointer-events: none;
-  z-index: 1;
+  z-index: 3;
 }
 
 .slider-marker {
   position: absolute;
+  padding: 0;
+  border: 0;
   top: 50%;
   transform: translate(50%, -50%);
   width: 2px;
@@ -718,6 +826,22 @@ html, body {
   background: var(--event-color);
   box-shadow: 0 0 4px var(--event-color);
 }
+.slider-marker.active { background: #fff; }
+.slider-marker.selectable:not(.active) { pointer-events: auto; cursor: pointer; }
+.slider-marker:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.slider-marker::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% + 5px);
+  transform: translateX(-50%);
+  width: 10px;
+  height: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.slider-marker.event::after { width: 16px; }
+.slider-marker:hover { background: white; }
 
 /* HTML range input — custom styled */
 input[type="range"] {
@@ -774,10 +898,66 @@ input[type="range"]:hover::-webkit-slider-thumb {
   display: flex;
   justify-content: space-between;
   font-size: 9px;
-  color: var(--text-muted);
+  color: #94a8c1;
   letter-spacing: 0.05em;
   padding: 0 2px;
   margin-top: -4px; /* Pull closer to the slider */
+}
+.slider-axis span { width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.slider-axis span:first-child { justify-content: flex-start; }
+.slider-axis span:last-child { justify-content: flex-end; }
+
+#ageDialog {
+  width: min(390px, calc(100vw - 28px));
+  margin: auto;
+  padding: 22px;
+  background: #0e1929;
+  border: 1px solid var(--border-accent);
+  border-radius: 14px;
+  color: var(--text-primary);
+  color-scheme: dark;
+  box-shadow: var(--shadow-panel);
+}
+#ageDialog::backdrop { background: #030811b8; }
+#ageDialog h2 { font-size: 18px; margin-bottom: 12px; }
+#ageDialog label { font-size: 12px; }
+.age-fields { margin: 5px 0 10px; }
+.age-fields > *, .age-actions button {
+  padding: 9px;
+  background: var(--bg-space);
+  color: var(--text-primary);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+#ageAmount { flex: 1; min-width: 0; font-size: 16px; cursor: text; }
+#ageHelp, #ageError { color: #abc0d9; font-size: 12px; }
+#ageError { color: #ffaba4; }
+.age-actions { margin-top: 20px; justify-content: flex-end; gap: 9px; }
+.age-actions button { padding: 7px 16px; }
+.age-actions button[type=submit] { background: var(--accent-hover); color: #071629; font-weight: 600; }
+
+@container timeline (max-width: 660px) {
+  .slider-label-row { flex-wrap: wrap; row-gap: 3px; column-gap: 6px; }
+  .slider-controls-group { display: contents; }
+  .slider-period-label { order: 4; width: 0; flex: 1 1 50%; }
+  .time-zoom { margin-left: auto; }
+  .frame-shortcut { order: 5; padding: 2px 6px; font-size: 11px; }
+  .time-context { gap: 8px; font-size: 10px; }
+  .time-miniature { width: 48px; }
+}
+@container timeline (max-width: 430px) {
+  #timelineOverview .time-miniature { display: none; }
+  .time-zoom button { width: 27px; }
+  #timeScale { font-size: 11px; padding-left: 4px; }
+  .slider-ma-label { font-size: 14px; }
+  .timeline-playback { gap: 3px; }
+  .time-context { gap: 6px; flex-wrap: wrap; }
+  .slider-axis span { font-size: 9px; }
+}
+@media (max-width: 370px) {
+  .age-fields { flex-direction: column; align-items: stretch; }
 }
 
 /* â”€â”€â”€ Right panel body â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -1354,6 +1534,8 @@ input[type="range"]:hover::-webkit-slider-thumb {
 }
 
 .period-block {
+  border: none;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;

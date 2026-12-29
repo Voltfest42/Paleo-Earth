@@ -9,7 +9,7 @@ import sys
 import time
 import urllib.request
 
-from texture_layout import BORDERS, SURFACE, DIFFUSE_MAPS, texture_layout
+from texture_layout import CONTINENTS, BORDERS, SURFACE, DIFFUSE_MAPS, texture_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCOUNT = "236501162611"
@@ -62,8 +62,9 @@ def check_package(revision):
             and manifest.get("diffuse_maps") == list(DIFFUSE_MAPS),
             "Unexpected deployment prefixes")
     names = set(texture_layout())
-    names.update(f"{prefix}/js/{n}.js" for n in ("app","chat","config","gauges","globe","samsungFix","slider","tour","tts"))
-    names.update((f"{prefix}/data/keyframes.json", f"{prefix}/data/climate.json",
+    names.update(f"{prefix}/js/{n}.js" for n in ("app","chat","config","gauges","globe","samsungFix","slider","timeline","tour","tts"))
+    names.update((f"{prefix}/data/frames.json", f"{prefix}/data/summaries.json", f"{prefix}/data/wiki.json",
+                  f"{prefix}/data/recent-frames.json", f"{prefix}/data/keyframes.json", f"{prefix}/data/climate.json",
                   f"{prefix}/data/topography.json", f"{prefix}/data/climate-maps.json", f"{prefix}/css/style.css",
                   f"{prefix}/images/map-types.jpg", "index.html"))
     require(names == set(manifest["files"]) == {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()},
@@ -72,7 +73,7 @@ def check_package(revision):
         path = site / name
         require(path.resolve().is_relative_to(site.resolve()) and sha(path) == manifest["files"][name],
                 f"Release file changed: {name}")
-    print("Validated 981 surface JPEGs, 981 thematic JPEGs, 327 border PNGs, code, styles and data.", flush=True)
+    print(f"Validated {len(texture_layout())} textures, code, styles and data.", flush=True)
     return site, prefix, manifest["files"]
 
 
@@ -118,6 +119,7 @@ def publish(revision):
     textures = "public,max-age=300,s-maxage=86400"
     immutable = "public,max-age=31536000,immutable"
     images = [(folder, "image/jpeg", textures) for folder in (SURFACE, *DIFFUSE_MAPS)]
+    images.extend((folder, "image/png", textures) for folder in CONTINENTS)
     for folder, mime, cache in [*images,
                                 (BORDERS, "image/png", textures), (prefix + "/css", "text/css", immutable),
                                 (prefix + "/images", "image/jpeg", immutable),
@@ -133,9 +135,9 @@ def publish(revision):
             if key.startswith(folder + "/"):
                 require(objects.get(key) == (site / key).stat().st_size, f"Remote size mismatch for {key}")
     print("Refreshing map paths in CloudFront before checking the release.", flush=True)
-    texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS)))
+    texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS)))
     for key in files:
-        if key.startswith(prefix + "/") or key.endswith(("_1.jpg", "_14.jpg", "_109.jpg",
+        if key.startswith(prefix + "/") or key.endswith(("_110.jpg", "_110.png", "_1.jpg", "_14.jpg", "_109.jpg",
                                                          "_1.png", "_107.png", "_108.png", "_109.png")):
             check_cdn(key, files[key], attempts=2)
     if sha(previous) != files["index.html"]:

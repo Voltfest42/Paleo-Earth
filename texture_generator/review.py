@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from reference_data import HERE
+from frames import FRAMES, frame_id
 from generate import CHANNELS, TIERS
 
 OUTPUT = HERE / "output/0Ma"
@@ -46,13 +47,14 @@ def url(data, mime="text/javascript"):
     return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
 
 
-def renderer():
+def renderer(frames=None):
     """Include the app renderer and the pinned dependencies for offline use."""
     js = HERE.parent / "js"
     vendor = HERE / "vendor/three-r168"
     globe = (js / "globe.js").read_text(encoding="utf-8").replace("'./config.js'", "'review-config'")
     config = (js / "config.js").read_text(encoding="utf-8")
     config = config[config.index("export const MIN_MA"):config.index("export const GEOLOGIC_PERIODS")]
+    config += "\nconfigureFrames(" + json.dumps(list(FRAMES.values()) if frames is None else frames) + ");"
     imports = {"three": url((vendor / "three.module.min.js").read_bytes()),
                "three/addons/controls/OrbitControls.js": url((vendor / "OrbitControls.js").read_bytes()),
                "review-config": url(config.encode()), "review-globe": url(globe.encode())}
@@ -67,12 +69,14 @@ def webp(image, quality):
 
 def textures(age, staged, quality, portable, *, baseline=None):
     """Build one A/B pair. Only the separate portable edition recompresses maps."""
-    frame = age // 5 + 1
+    frame = frame_id(age)
     pair = {}
     for name, folder in (("current", baseline or HERE.parent), ("new", staged)):
         maps = {}
         for channel in CHANNELS:
-            path = map_path(folder, frame, quality, channel, original=name == "current" and baseline is None)
+            original = name == "current" and baseline is None
+            source_id = FRAMES[age].get("borderSource", frame) if original else frame
+            path = map_path(folder, source_id, quality, channel, original=original)
             if portable:
                 with Image.open(path) as image:
                     maps[channel] = webp(image, 90)
@@ -103,10 +107,10 @@ def viewer(output=OUTPUT, views=None, initial=0, *, portable_path=None, stills=N
         staged = output if timeline or baseline else (output / f"{age}Ma" if age else OUTPUT)
         qualities = ("medium", "high")
         if timeline and age != initial:
-            frame = age // 5 + 1
+            frame = frame_id(age)
             embedded[age] = {
                 "current": {"diffuse": "../../../" + map_path(
-                    HERE.parent, frame, "low", "diffuse", True).relative_to(HERE.parent).as_posix()},
+                    HERE.parent, FRAMES[age].get("borderSource", frame), "low", "diffuse", True).relative_to(HERE.parent).as_posix()},
                 "new": {"diffuse": map_path(output, frame, "low", "diffuse").relative_to(output).as_posix()}
             }
             qualities = TIERS

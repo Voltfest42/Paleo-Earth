@@ -9,7 +9,7 @@
  *  - Speaker buttons on summary and each AI response
  */
 
-import { DEV_MODE, API_BASE, ENABLE_KEYFRAME_HERO_IMAGES } from './config.js';
+import { DEV_MODE, formatAge, API_BASE, ENABLE_KEYFRAME_HERO_IMAGES } from './config.js';
 import { speak, getPollyVoice, playStatic } from './tts.js';
 
 // â”€â”€â”€ Markdown â†’ simple HTML â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -116,6 +116,7 @@ export class Chat {
     this._sending     = false;
     this._summaryText = '';
     this._lastCommittedKeyframeId = 'holocene';
+    this._lastCommittedMa = 0;
     this._pendingDividerEl = null;
 
     // Load user preference for hero images (default true)
@@ -150,7 +151,7 @@ export class Chat {
 
     // Summary TTS button
     this._el.summaryTtsBtn.addEventListener('click', () => {
-      if (DEV_MODE) {
+      if (DEV_MODE || this._context?.staticAudio === false) {
         const text = this._el.summarySubtitle.textContent + '. ' + this._summaryText;
         speak(text, this._el.summaryTtsBtn);
       } else {
@@ -177,6 +178,10 @@ export class Chat {
   }
 
   // â”€â”€ Keyframe update â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+  setSelectedAge(ma) {
+    this._selectedMa = ma;
+  }
 
   /**
    * Called immediately in real-time when the active keyframe changes.
@@ -367,7 +372,7 @@ export class Chat {
    */
   _openHeroLightbox(heroImage, keyframe) {
     const periodStr = keyframe.type === 'event' ? 'Key Event' : (keyframe.period || '');
-    const maStr = keyframe.ma !== undefined ? `${keyframe.ma} Ma` : '';
+    const maStr = keyframe.ma !== undefined ? formatAge(keyframe.ma) : '';
     const details = [periodStr, maStr].filter(Boolean).join(' \u00B7 ');
     const caption = details ? `${keyframe.label} (${details})` : keyframe.label;
 
@@ -386,7 +391,7 @@ export class Chat {
     if (this._history.length === 0) return;
 
     // If user returns to the keyframe where the last message was sent, remove provisional divider
-    if (keyframe.id === this._lastCommittedKeyframeId) {
+    if (keyframe.id === this._lastCommittedKeyframeId && keyframe.ma === this._lastCommittedMa) {
       if (this._pendingDividerEl) {
         this._pendingDividerEl.remove();
         this._pendingDividerEl = null;
@@ -394,7 +399,7 @@ export class Chat {
       return;
     }
 
-    const text = `Viewing: ${keyframe.label} · ${keyframe.ma} Ma`;
+    const text = `Viewing: ${keyframe.label} · ${formatAge(keyframe.ma)}`;
 
     // If an uncommitted divider already exists, update it in place instead of creating another
     if (this._pendingDividerEl && this._pendingDividerEl.parentNode) {
@@ -415,14 +420,12 @@ export class Chat {
     this._el.chatInput.style.height = 'auto';
     this._setSending(true);
 
-    // If there is an active provisional divider, lock it into permanent chat history
-    if (this._pendingDividerEl) {
-      this._pendingDividerEl = null;
-    } else if (this._history.length > 0 && this._context && this._context.id !== this._lastCommittedKeyframeId) {
-      // Fallback: message sent before slider settle event fired
-      this._appendDivider(`Viewing: ${this._context.label} · ${this._context.ma} Ma`);
-    }
-
+    // A user can ask about multiple dates covered by one article, or submit
+    // before a drag settles. Commit the divider for the actual selected age.
+    const age = this._selectedMa ?? this._context?.ma;
+    if (this._context) this.onKeyframeSettled({...this._context, ma: age});
+    this._lastCommittedMa = age;
+    this._pendingDividerEl = null;
     this._lastCommittedKeyframeId = this._context ? this._context.id : null;
 
     // Append to history and DOM
@@ -443,6 +446,12 @@ export class Chat {
 
       const enrichedContext = {
         ...(this._context || {}),
+        ma: this._selectedMa ?? this._context?.ma,
+        ...(this._selectedMa != null && this._selectedMa !== this._context?.ma ? {
+          climateData: undefined,
+          systemPromptContext: 'Selected age is ' + formatAge(this._selectedMa) +
+            '. The related article is a broader reference. Do not assume its conditions or the displayed globe are exact for this age.'
+        } : {}),
         isMobile: window.innerWidth <= 768,
         currentPeriodImages: activeImages.map(img => ({
           title: img.title,

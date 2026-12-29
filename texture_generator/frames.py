@@ -1,0 +1,38 @@
+"""One chronological schedule for the browser, generators and staging package."""
+import json
+import math
+from pathlib import Path
+
+
+def schedule(rows):
+    by_age = {}
+    indices = set()
+    for row in rows:
+        age, index = row["ma"], row["index"]
+        if (type(age) not in (int, float) or not math.isfinite(age) or age <= max(by_age, default=-1)
+                or type(index) is not int or index < 1 or index in indices):
+            raise ValueError(f"Invalid frame, duplicate ID or unsorted age: {row}")
+        if row.get("source") not in ("paleodem", "lgm"):
+            raise ValueError(f"Unknown reconstruction source: {row}")
+        if row["source"] == "lgm" and (age != .021 or not row.get("event")):
+            raise ValueError("The LGM provider is specific to the 21 ka event")
+        if "borderSource" in row and row["borderSource"] not in indices:
+            raise ValueError("Unknown political reference frame")
+        indices.add(index)
+        by_age[age] = row
+    if not by_age or min(by_age) != 0 or max(by_age) != 540:
+        raise ValueError("The manifest must cover 0 to 540 Ma")
+    return by_age
+
+
+FRAMES = schedule(json.loads((Path(__file__).resolve().parents[1] / "data/frames.json").read_text()))
+AGES = tuple(FRAMES)
+
+
+def frame_id(age):
+    return FRAMES[age]["index"]
+
+
+def parse_age(value):
+    age = float(value)
+    return FRAMES[age]["ma"] if age in FRAMES else age

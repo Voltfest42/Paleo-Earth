@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaleoEarth · Recent surfaces</title>
+<style>
+:root{color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#02050a;color:#f1f7fc;--mint:#a7eadb;--line:#b6dae52b}
+*{box-sizing:border-box}
+body{margin:0}
+#scene{position:fixed;inset:-70px 0 0;width:100%;height:calc(100% + 70px)}
+#atlas{position:fixed;inset:0;background:#050a10;overflow:hidden}
+#flat{position:absolute;inset:90px 0 120px;width:100%;height:calc(100% - 210px);object-fit:contain;cursor:zoom-in}
+#flat.zoom{cursor:zoom-out;transform:scale(3)}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;padding:20px 3vw;pointer-events:none}
+header{top:0;background:linear-gradient(#000c,transparent)}
+h1{font-size:clamp(20px,2vw,29px);font-weight:550;letter-spacing:-.04em;margin:0}
+small{font-size:11px;color:var(--mint);letter-spacing:2px;text-transform:uppercase}
+nav,.group{display:flex;align-items:center;gap:7px;flex-wrap:wrap;pointer-events:auto}
+button,select{font:inherit;font-size:13px;font-weight:500;cursor:pointer;padding:9px 13px;border:1px solid var(--line);background:#101a25ed;color:inherit;border-radius:8px;pointer-events:auto}
+button:hover,select:hover{border-color:var(--mint)}
+button[aria-pressed=true]{color:#102427;background:var(--mint);font-weight:600}
+button:disabled,select:disabled{opacity:.52;cursor:default}
+[hidden]{display:none!important}
+footer{bottom:0;background:linear-gradient(transparent,#03070cf0);display:grid;grid-template-columns:1fr auto;gap:12px}
+#caption,#status{font-size:13px;color:#bfd0de;text-shadow:0 1px 3px #000}
+#status{justify-self:end}
+#dates{font-variant-numeric:tabular-nums;min-width:122px}
+#timeline{grid-column:1/-1;background:#0b141eed;border-radius:14px;border:1px solid var(--line);padding:11px;display:flex;gap:12px;align-items:center;pointer-events:auto}
+#slider{width:100%;min-width:50px;flex:1;accent-color:var(--mint);cursor:pointer}
+#timeline span{color:#bfd0de;font-size:12px}
+#status[data-error=true]{color:#ffd39e}
+@media(max-width:850px){footer,header{padding:10px 12px;gap:6px}footer{grid-template-columns:1fr}#status{justify-self:start}button,select{padding:6px 8px}#timeline{padding:7px;gap:6px}#timeline span,#caption{display:none}nav,.group{gap:4px}small{font-size:9px}}
+@media(max-width:850px){#scene{inset:0;height:100%}#flat{inset:145px 0 100px;height:calc(100% - 245px)}}
+@media(max-height:500px){#flat{inset:0;height:100%}small,#caption,#status{display:none}header,footer{padding:6px 10px}}
+</style>
+<!-- __LICENSE__ -->
+<script type="importmap">__IMPORTS__</script>
+<div id="scene"></div>
+<div hidden id="atlas"><img id="flat" alt="Recent Earth surface map"></div>
+<header>
+  <div><small>PaleoEarth &nbsp; / &nbsp; Recent surfaces</small><h1 id="title"></h1></div>
+  <nav aria-label="Map controls">
+    <select id="mode" aria-label="Map">
+      <option value="globe">Globe</option><option value="diffuse">Diffuse</option>
+      <option value="normal">Normal</option><option value="roughness">Roughness</option>
+      <optgroup label="Reconstruction masks"><option value="satellite">Modern weight</option>
+      <option value="ice_cover">Glacier cover</option><option value="new_land">Exposed shelf</option></optgroup>
+    </select>
+    <select id="quality" aria-label="Texture quality"></select>
+    <button id="normals" aria-pressed="true" title="N to toggle relief">Normals</button>
+    <button id="compare" aria-pressed="false" title="Space to switch surfaces">Compare</button>
+    <select id="reference" aria-label="Comparison reference">
+      <option value="app-now">App today</option><option value="app-lgm">App 21 ka</option>
+      <option value="now">Preview today</option><option value="younger">Next younger</option>
+    </select>
+  </nav>
+</header>
+<footer>
+  <nav id="regions" aria-label="Camera presets">
+    <button data-pos="54,-39,4.65">Atlantic</button><button data-pos="53,4,1.58">North Sea</button>
+    <button data-pos="65,179,1.69">Beringia</button><button data-pos="1,109,1.69">Sunda</button>
+    <button data-pos="19,11,1.74">Sahara</button><button data-pos="43,-111,1.62">Rockies</button>
+    <button data-pos="-81,35,2.1">Antarctica</button>
+  </nav>
+  <div id="status" role="status">Loading the selected maps…</div>
+  <div id="timeline">
+    <button id="older" aria-label="Older date">← Older</button>
+    <span id="oldest"></span>
+    <input type="range" dir="rtl" id="slider" aria-label="Preview date" min="0" step="1">
+    <span id="youngest"></span>
+    <select id="dates" aria-label="Age in years before present"></select>
+    <button id="younger" aria-label="Younger date">Newer →</button>
+  </div>
+  <div id="caption"></div>
+</footer>
+<script>
+(() => {
+'use strict'
+const records = __RECORDS__, qualities = __TIERS__, strength = __STRENGTH__
+const $ = id => document.getElementById(id)
+const dates=$('dates'), slider=$('slider'), mode=$('mode'), quality=$('quality'), ref=$('reference')
+const fmt = a => a ? a.toLocaleString('en')+' BP' : 'Today'
+const describe = a => a ? a.toLocaleString('en')+' years ago' : 'Today'
+const masks = new Map([
+  ['satellite','White marks the modern land material. Black marks procedural terrain, water or ice.'],
+  ['ice_cover','White marks glacier cover, including floating shelves. Grey marks partial coverage.'],
+  ['new_land','White marks ice-free land exposed since the modern shoreline.']
+])
+records.forEach((r,i)=>dates.add(new Option(fmt(r.age),i)))
+qualities.forEach(q=>quality.add(new Option({high:'High · 4K',medium:'Medium · 2K',low:'Low · 1K'}[q],q)))
+const modern=records.find(r=>r.age===0)
+ref.querySelector('[value=now]').disabled=!modern
+slider.max=records.length-1
+$('oldest').textContent=fmt(records.at(-1).age)
+$('youngest').textContent=fmt(records[0].age)
+let position=Math.max(0,records.findIndex(r=>r.age===21000))
+let comparing=false, normals=true, version=0, globe, loader, THREE, starting, timer
+const pending=new Map(), cache=new Map()
+window.recentMaps=(key,maps)=>{ if(pending.has(key)) pending.get(key).maps=maps }
+function loadMaps(key) {
+  if(cache.has(key)){
+    const value=cache.get(key)
+    cache.delete(key);cache.set(key,value)
+    return Promise.resolve(value)
+  }
+  if(pending.has(key)) return pending.get(key).promise
+  const script=document.createElement('script'), entry={}
+  pending.set(key,entry)
+  entry.promise=new Promise((resolve,reject)=>{
+    script.onload=script.onerror=()=>{
+      pending.delete(key);script.remove()
+      if(!entry.maps){ reject(new Error('Missing local maps for '+key+'. Keep review-assets beside review.html.'));return }
+      cache.set(key,entry.maps)
+      if(cache.size>3) cache.delete(cache.keys().next().value)
+      resolve(entry.maps)
+    }
+    script.src='review-assets/'+key+'.js'
+    document.head.appendChild(script)
+  })
+  return entry.promise
+}
+function point(lat,lon,distance){
+  if(!globe)return
+  lat*=Math.PI/180;lon*=Math.PI/180
+  globe._camera.position.set(Math.cos(lat)*Math.cos(lon),Math.sin(lat),-Math.cos(lat)*Math.sin(lon)).multiplyScalar(distance)
+  globe._controls.update()
+}
+async function start(){
+  const [three,app]=await Promise.all([import('three'),import('review-globe')])
+  THREE=three
+  loader=new THREE.TextureLoader()
+  globe=new app.Globe($('scene'))
+  globe._controls.autoRotateSpeed=0
+  point(54,-39,4.65)
+}
+function target(){
+  if(!comparing) return records[position]
+  if(ref.value==='now')return modern
+  if(ref.value==='younger')return records[position-1]
+  return {slug:ref.value,app:true,age:ref.value==='app-now'?0:21000}
+}
+function setStatus(text,error=false){
+  $('status').textContent=text
+  $('status').dataset.error=String(error)
+}
+let activeKey, textures=[]
+function dispose(items){for(const item of items)item.dispose()}
+async function show(serial,r,view,key){
+  const maps=await loadMaps(key)
+  if(serial!==version)return
+  if(view!=='globe'){
+    $('flat').src=maps[view]
+    $('atlas').hidden=false
+    setStatus((masks.has(view)?'2K mask':'Space to compare')+'  ·  Click map to zoom')
+    return
+  }
+  try{
+    await (starting ??= start())
+  }catch(err){
+    if(serial!==version)return
+    console.warn(err)
+    mode.value='diffuse'
+    mode.querySelector('[value=globe]').disabled=true
+    update()
+    $('regions').hidden=true
+    return
+  }
+  if(serial!==version)return
+  if(key!==activeKey){
+    const loaded=await Promise.allSettled(['diffuse','normal','roughness'].map(name=>loader.loadAsync(maps[name])))
+    const next=loaded.filter(x=>x.status==='fulfilled').map(x=>x.value)
+    if(serial!==version || next.length!==3){
+      dispose(next)
+      if(serial===version)throw new Error('Could not decode the surface textures.')
+      return
+    }
+    const [diffuse,normalMap,roughnessMap]=next
+    diffuse.colorSpace=THREE.SRGBColorSpace
+    normalMap.colorSpace=roughnessMap.colorSpace=THREE.NoColorSpace
+    Object.assign(globe._globeMaterial,{map:diffuse,normalMap,roughnessMap,needsUpdate:true})
+    dispose(textures)
+    textures=next
+    activeKey=key
+  }
+  globe.setNormalScale(normals?strength:0)
+  $('atlas').hidden=true
+  setStatus('Space to compare  ·  N for normals')
+}
+function update(delay=0){
+  clearTimeout(timer)
+  const serial=++version, view=mode.value, mask=masks.has(view)
+  dates.value=slider.value=String(position)
+  slider.setAttribute('aria-valuetext',describe(records[position].age))
+  $('older').disabled=position===records.length-1
+  $('younger').disabled=position===0
+  ref.querySelector('[value=younger]').disabled=position===0
+  $('compare').disabled=mask || (ref.value==='younger' && !position)
+  if($('compare').disabled)comparing=false
+  ref.disabled=quality.disabled=mask
+  $('compare').setAttribute('aria-pressed',String(comparing))
+  $('compare').textContent=comparing?'Return to preview':'Compare'
+  $('normals').hidden=$('regions').hidden=view!=='globe'
+  $('normals').setAttribute('aria-pressed',String(normals))
+  const r=target(), key=r.slug+'-'+(mask?'masks':quality.value)
+  $('title').textContent=(r.app?'App · ':comparing?'Reference · ':'')+describe(r.age)
+  $('caption').textContent=masks.get(view) || (r.app?'Currently installed surface':
+    (r.estimated?'Estimated ice and climate  ·  ':'')+
+    'Sea-level reference '+r.sea.toFixed(1)+' m  ·  Mean modern weight on shared land '+Math.round(r.modern*100)+'%  ·  '+(records.length>1?'Step '+(position+1)+' of '+records.length:'Single date'))
+  setStatus('Loading…')
+  timer=setTimeout(()=>show(serial,r,view,key).catch(err=>{
+    if(serial===version)setStatus(err.message,true)
+  }),delay)
+}
+function select(i,delay=0){
+  position=Math.min(records.length-1,Math.max(0,i))
+  comparing=false
+  update(delay)
+}
+function toggleCompare(){
+  if(!$('compare').disabled){comparing=!comparing;update()}
+}
+function toggleNormals(){
+  if(mode.value==='globe'){normals=!normals;update()}
+}
+$('regions').onclick=e=>{if(e.target.dataset.pos)point(...e.target.dataset.pos.split(',').map(Number))}
+$('flat').onclick=e=>{
+  const image=e.currentTarget, box=image.getBoundingClientRect()
+  if(image.classList.toggle('zoom')){
+    image.style.transformOrigin=((e.clientX-box.left)/box.width*100)+'% '+((e.clientY-box.top)/box.height*100)+'%'
+  }
+}
+$('normals').onclick=toggleNormals
+$('compare').onclick=toggleCompare
+$('older').onclick=()=>select(position+1)
+$('younger').onclick=()=>select(position-1)
+slider.oninput=()=>select(Number(slider.value),110)
+dates.onchange=()=>{select(Number(dates.value));dates.blur()}
+quality.onchange=()=>{update();quality.blur()}
+mode.onchange=()=>{update();mode.blur()}
+ref.onchange=()=>{comparing=true;update();ref.blur()}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){
+    e.preventDefault();select(position+(e.code==='ArrowLeft'?1:-1),e.repeat?110:0)
+  }else if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggleCompare()}
+  else if(e.code==='KeyN'&&!e.repeat)toggleNormals()
+})
+update()
+})()
+</script>
+</html>

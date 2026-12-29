@@ -11,12 +11,14 @@ import generate
 import paleoland
 import review
 from reference_data import WORK
+from frames import FRAMES, frame_id, parse_age
 from timeline import AGES, OUTPUT
 
 
 def check(age, output=OUTPUT):
     directory = output / f"{age}Ma"
-    frame = age // 5 + 1
+    frame = frame_id(age)
+    glacial = FRAMES[age]["source"] == "lgm"
     width = generate.MASTER_WIDTH
     record = json.loads((directory / "bake.json").read_text())
     if (record["age_ma"], record["frame"], record["width"]) != (age, frame, width):
@@ -44,7 +46,14 @@ def check(age, output=OUTPUT):
                 jpeg.load()
 
     coast = WORK / f"blender_edits/sealevel/earth_sealevel_mask_8k_{frame}.png"
-    land = cv2.imread(str(coast), cv2.IMREAD_GRAYSCALE)
+    if glacial:
+        import lgm
+        from topography import elevation
+        if record["input_sha256"] != lgm.provenance()["input_sha256"]:
+            raise ValueError("Glacial input changed since bake")
+        land = (elevation(age) > 0).astype(np.uint8) * 255
+    else:
+        land = cv2.imread(str(coast), cv2.IMREAD_GRAYSCALE)
     if land is None:
         raise FileNotFoundError(coast)
     edits = generate.read_overrides(generate.EDITS.parent / f"{age}Ma", width)
@@ -65,22 +74,22 @@ def check(age, output=OUTPUT):
         if name == "sea_ice" and cv2.countNonZero(cv2.bitwise_and(mask, land)):
             raise ValueError(f"Sea ice on land at {path}")
         if name == "ice" and name not in record["overrides"]:
-            if bool(mask.any()) != (age == 0 or age in paleoland.SHEETS):
+            if bool(mask.any()) != (glacial or age == 0 or age in paleoland.SHEETS):
                 raise ValueError(f"Unexpected ice coverage at {path}")
         if name == "vegetation" and name not in record["overrides"] and age >= 445 and mask.any():
             raise ValueError(f"Unexpected vegetation at {path}")
         totals[name + "_mean"] = round(float(mask.mean()) / 255, 6)
     if age == 65 and record.get("temperature_ma") != [60, 70]:
         raise ValueError(f"65 Ma requires a background climate rebake at {directory}")
-    temps = " / ".join(map(str, paleoland.temperature_ages(age)))
-    atlas = " / ".join(map(str, paleoland.ICE_SOURCES.get(age, ())))
+    temps = record["climate"] if glacial else " / ".join(map(str, paleoland.temperature_ages(age)))
+    atlas = record["terrain"] if glacial else " / ".join(map(str, paleoland.ICE_SOURCES.get(age, ())))
     return dict(frame=frame, age_ma=age, temperature_ma=temps, ice_atlas_ma=atlas, **totals)
 
 
 def inventory(rows):
     rows = sorted(rows, key=lambda row: row["age_ma"])
     if tuple(row["age_ma"] for row in rows) != AGES:
-        raise ValueError("An inventory requires all 109 ages")
+        raise ValueError("An inventory requires every scheduled age")
     target = OUTPUT / "inventory.csv"
     with target.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
@@ -91,7 +100,7 @@ def inventory(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ages", type=int, nargs="+", choices=AGES, default=AGES)
+    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES, default=AGES)
     args = parser.parse_args()
     cv2.setNumThreads(2)
     rows = []

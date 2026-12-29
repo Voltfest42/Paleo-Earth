@@ -8,15 +8,18 @@ import generate
 import materials
 import paleoland
 from review_timeline import viewpoints
+from frames import FRAMES
 from timeline import AGES
 
 
 class TimelineTests(unittest.TestCase):
     def test_schedule(self):
         views = viewpoints()
-        self.assertEqual(list(views), list(range(0, 541, 5)))
+        self.assertEqual(list(views), [0, .021, *range(5, 541, 5)])
         self.assertEqual(views[305][0], "Carboniferous")
         for age in AGES[1:]:
+            if FRAMES[age]["source"] != "paleodem":
+                continue
             ts = paleoland.temperature_ages(age)
             self.assertEqual(np.mean(ts), age)
             self.assertEqual(len(ts), 2 if age == 65 or age in range(455, 540, 10) else 1)
@@ -27,6 +30,8 @@ class TimelineTests(unittest.TestCase):
     @unittest.skipUnless(paleoland.RAIN.is_file(), "Local working data unavailable")
     def test_archive_coverage(self):
         for age in AGES[1:]:
+            if FRAMES[age]["source"] != "paleodem":
+                continue
             with self.subTest(age=age):
                 for path in paleoland.paths(age):
                     self.assertTrue(path.is_file(), path)

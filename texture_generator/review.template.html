@@ -60,7 +60,7 @@ const views = __VIEWS__;
 const scales = __SCALES__;
 const mountains = __MOUNTAINS__;
 let age = __INITIAL__;
-for (const [ma,[name]] of Object.entries(views)) {
+for (const [ma,[name]] of Object.entries(views).sort(([a],[b]) => Number(a)-Number(b))) {
   el('age').add(new Option(ma+' Ma / '+name, ma));
 }
 el('age').value = String(age);
@@ -137,6 +137,7 @@ function normalOptions(quality,mode) {
 }
 function presets(keepCamera=false) {
   const [label,lat,lon] = views[age];
+  if (!study) el('current').textContent = age === .021 ? 'Modern (legacy)' : 'Original';
   el('period').textContent = label + ' / ' + age + ' Ma';
   const choices = [['Overview',lat,lon],['Opposite side',-lat,lon+180],
     ['Equator',0,lon],['North pole',84,lon],['South pole',-84,lon]];
@@ -243,7 +244,7 @@ el('age').onchange = ()=>{ age=Number(el('age').value); el('age').blur(); preset
 document.addEventListener('keydown',e=>{
   if ((e.code==='ArrowLeft' || e.code==='ArrowRight') && e.target.tagName!=='SELECT' &&
       !e.ctrlKey && !e.metaKey && !e.altKey && Object.keys(views).length > 1) {
-    const ages = Object.keys(views).map(Number);
+    const ages = Object.keys(views).map(Number).sort((a,b)=>a-b);
     const next = ages[ages.indexOf(age)+(e.code==='ArrowRight' ? 1 : -1)];
     if (next !== undefined) {
       e.preventDefault();

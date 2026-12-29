@@ -1,0 +1,54 @@
+# Last Glacial Maximum at 21 ka
+
+Use **Ice age · 21 ka** beside the timeline to jump to 21,000 years ago. Click **Today** to compare the same view at 0 Ma. With the time slider focused at Today, press the left arrow once for the glacial maximum and again for 1 Ma. Playback from Today pauses at the event for 1.8 seconds. The ordinary 1 Ma stop keeps its Middle Pleistocene context.
+
+## Rebuild locally
+
+Use the generator's [working data and Python environment](README.md) and run these commands from the repository root.
+
+```powershell
+py -3.14 texture_generator/build_event.py
+py -3.14 texture_generator/check_timeline.py --ages 0.021
+py -3.14 texture_generator/review_topography.py --initial 0.021 --out texture_generator/output/maps/glacial-review.html
+node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs
+```
+
+Open [glacial-review.html](output/maps/glacial-review.html) from File Explorer. The file embeds the medium quality maps. Select the same region and switch between 21 ka and today. Look for Beringia, the exposed North Sea shelf, the Sunda and Sahul shelves and the margins of the northern ice sheets.
+
+The builder stages 8192 × 4096 masters, eight masks and a provenance record in `texture_generator/output/timeline/0.021Ma/`. It verifies the bake and writes 23 runtime files with suffix `_110` into the application's local texture folders. It does not publish to AWS. Use `--reuse` to validate and reuse existing surface output when refreshing the other maps. After changing inputs, settings, code affecting the surface or [painted overrides](overrides/README.md) in `texture_generator/overrides/0.021Ma/`, run the full builder again.
+
+| Maps | Files | Widths |
+| --- | ---: | --- |
+| Surface diffuse and normal | 6 | 4K, 2K, 1K |
+| Surface roughness | 3 | 2K, 1K, 1K |
+| Topography, temperature and rainfall | 9 | 4K, 2K, 1K |
+| Modern political borders | 3 | 4K, 2K, 1K |
+| Continent picking IDs and outlines | 2 | 2K |
+
+## Adding a dated reconstruction
+
+The browser, builders and package validator read [frames.json](../data/frames.json) in increasing order of `ma` (millions of years before present). A positive, unique `index` is the permanent filename suffix. Inserting a new age keeps the old IDs intact. The sequence begins with IDs 1, 110 and 2 at 0, 0.021 and 5 Ma.
+
+- A background frame participates in nearest-age selection. An `event` has its own exact stop and leaves the surrounding background selection intact. `shortcut` supplies the button label and `holdMs` sets the playback pause.
+- Match the event ID and age in [keyframes.json](../data/keyframes.json), use `snapRadius: 0` and add a summary and wiki entry. The glacial entry uses `climateOverride: true` to retain its gauge data during reprocessing and `staticAudio: false` for on-demand speech.
+- `source` selects a reconstruction pipeline. The existing `paleodem` source requires matching working data. The `lgm` source is specific to 0.021 Ma. It assumes present-day plate positions (`plateMa: 0`) and copies modern political lines including coastlines from `borderSource: 1`. Picking IDs on exposed shelves extend from nearby modern land, preserving white unassigned regions. Continent outlines follow the new land mask.
+- For a new age between two PaleoDEMs, use the [GPlates candidate builder](RECONSTRUCTION.md) before considering changes to the manifest. The local comparison uses a private schedule and leaves the application unchanged.
+
+## What the included bake represents
+
+The terrestrial and marine relief, surface and thematic maps use a shared terrain grid. The offline estimate starts with the 0 Ma PALEOMAP PaleoDEM and lowers sea level uniformly by 125 m. The broad outlines of major sheets come from bright areas of Christopher Scotese's PALEOMAP atlas Map 2a (`Map2a Last Glacial Maximum_001.jpg`), constrained by geography and shelf depth. The generator approximates ice surface heights with smooth domes. Local relative sea level, crustal rebound, ice thickness, inland lakes, sea ice and vegetation are uncertain. This is a visual approximation for exploring exposed shelves and major ice sheets.
+
+The included [lgm_estimates.npz](lgm_estimates.npz) is adapted from M. Kageyama et al. (2021), *The PMIP4 Last Glacial Maximum experiments*, Climate of the Past 17, 1065–1089, [figures 2b and 6a](https://doi.org/10.5194/cp-17-1065-2021), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [digitize_lgm.py](digitize_lgm.py) takes full pages 8 and 12 of the publisher PDF rendered at 1164 × 1536 pixels. It estimates legend-bin midpoints, suppresses chart markings, smooths and rounds the results, and stores two 144 × 72 grids. The grids start at the 180°W edge with north at the top and cell centres spaced 2.5° apart. Chart boundaries, saturated colours and wide bins limit the precision.
+
+- Temperature adds the estimated LGM minus preindustrial anomaly to the project's modern temperature field. The baselines differ. The area-weighted result of about 9.9 °C supplies the illustrative global gauge.
+- Rainfall represents annual mean precipitation in mm/day including snow as water equivalent. Modern GPCP precipitation helps differentiate dry regions within the lowest colour bin.
+- CO₂ uses the [PMIP4 experiment setting](https://pmip4.lsce.ipsl.fr/doku.php/exp_design:lgm) of 190 ppm. Oxygen is an illustrative near-modern 20.9%.
+
+## Optional numerical inputs
+
+Place inputs under `texture_generator/sources/lgm/` before rebuilding. The terrain and climate options are independent. Check the selected sources and input hashes in `bake.json`.
+
+1. For terrain, supply the original [PMIP4 ICE-6G_C](https://pmip4.lsce.ipsl.fr/doku.php/data:ice_ice6g_c) file `I6_C.VM5a_10min.21.nc`. The loader checks its published MD5 (`9443668583800099ce9e865be90e4ad6`) and reads `Topo`, `sftlf` and `sftgif`. That surface already accounts for relative sea level and grounded ice. Floating shelves may appear icy on the surface and marine on the relief map. Credit [Argus et al. (2014)](https://doi.org/10.1093/gji/ggu140) and [Peltier et al. (2015)](https://doi.org/10.1002/2014JB011176) when using this model.
+2. For climate, supply **both** `tas.nc` (variable `tas`, units `K`) and `pr.nc` (variable `pr`, units `kg m-2 s-1`). Use absolute LGM annual means, with complete 2D latitude × longitude grids, regular cell centres and increasing longitude without a repeated endpoint. Average monthly fields and regrid irregular inputs before import.
+
+The supplied bake uses the offline estimates. The numerical reader has been tested with synthetic grids. Verify the actual model fields, coastlines and ice margins before release. Update gauge values, text and credits when changing datasets.

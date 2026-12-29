@@ -71,7 +71,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon.png">
   <link rel="apple-touch-icon" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=9">
 
   <!-- Three.js via import map (no build step required) -->
   <script type="importmap">
@@ -197,13 +197,33 @@
         <div class="slider-section">
           <div class="slider-label-row">
             <div class="slider-controls-group">
-              <button class="play-btn" id="sliderPlayBtn" title="Play timeline animation" aria-label="Play timeline animation">
-                <svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
-                <svg viewBox="0 0 24 24" id="pauseIcon" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-              </button>
-              <span class="slider-ma-label" id="sliderMaLabel">0 Ma</span>
+              <div class="timeline-playback" role="group" aria-label="Playback">
+                <button type="button" class="play-btn" id="sliderPlayBtn" title="Play toward the past" aria-label="Play toward the past">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4v16L5 12z"/></svg>
+                </button>
+                <button type="button" class="play-btn" id="sliderPresentBtn" title="Play toward today" aria-label="Play toward today">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l12-8z"/></svg>
+                </button>
+              </div>
+              <button type="button" class="slider-ma-label" id="sliderMaLabel" aria-haspopup="dialog" title="Go to an age">Today</button>
             </div>
             <span class="slider-period-label" id="sliderPeriodLabel">Quaternary</span>
+            <div class="time-zoom" role="group" aria-label="Time scale">
+              <button type="button" id="timelineOut" title="Zoom out in time" aria-label="Zoom out in time">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6"/></svg>
+              </button>
+              <select id="timeScale" aria-label="Time scale" title="Time scale"></select>
+              <button type="button" id="timelineIn" title="Zoom in on the recent past" aria-label="Zoom in on the recent past">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="time-context">
+            <button type="button" id="timelineOverview" title="Return to the full 540 Ma timeline" hidden>
+              <span>Full timeline</span><span class="time-miniature" aria-hidden="true"></span>
+            </button>
+            <span id="timeStep"></span>
+            <span id="timeSources"></span>
           </div>
           <div class="geologic-time-bar" id="geologicTimeBar"></div>
           <div class="slider-wrapper">
@@ -211,10 +231,10 @@
               <!-- Period markers and event markers injected by slider.js -->
             </div>
             <input type="range" id="timeSlider"
-              min="0" max="540" value="0" step="1" autocomplete="off"
-              aria-label="Time slider - millions of years ago">
+              min="0" max="540" value="0" step="any" autocomplete="off"
+              aria-label="Time before present">
           </div>
-          <div class="slider-axis">
+          <div class="slider-axis" id="sliderAxis">
             <span>540 Ma</span>
             <span>270 Ma</span>
             <span>Today</span>
@@ -324,7 +344,28 @@
   </div>
 
   <!-- App entry point (ES module) -->
-  <script type="module" src="js/app.js?v=8"></script>
+  <dialog id="ageDialog" aria-labelledby="ageHeading">
+    <form id="ageForm">
+      <h2 id="ageHeading">Go to an age</h2>
+      <label for="ageAmount">Time before present</label>
+      <div class="age-fields">
+        <input id="ageAmount" type="text" inputmode="decimal" autocomplete="off" required autofocus aria-describedby="ageHelp ageError">
+        <select id="ageUnit" aria-label="Time unit">
+          <option value="years">Years</option>
+          <option value="ka">Thousand years (ka)</option>
+          <option value="Ma">Million years (Ma)</option>
+        </select>
+      </div>
+      <p id="ageHelp">Enter an age from today to 540 million years ago. The timeline will adjust to fit.</p>
+      <p id="ageError" role="alert"></p>
+      <div class="age-actions">
+        <button type="button" id="ageCancel">Cancel</button>
+        <button type="submit">Go to age</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js?v=12"></script>
 
 
   
@@ -411,6 +452,8 @@
           <h3>Data Sources & Accreditation</h3>
           <ul class="credits-list">
             <li><strong>Paleogeography & Elevation:</strong> Based on the PALEOMAP Project by Christopher R. Scotese and Nicky Wright.</li>
+            <li><strong>Recent surfaces</strong> use NOAA ETOPO 2022 bedrock, University of Toronto ice thickness and climate maps from <a href="https://doi.org/10.1038/s41597-020-0552-1" target="_blank" rel="noopener noreferrer">Beyer et al.</a> Sea level follows <a href="https://doi.org/10.5194/cp-12-1079-2016" target="_blank" rel="noopener noreferrer">Spratt and Lisiecki</a> through 798 ka and <a href="https://doi.org/10.1038/nature07158" target="_blank" rel="noopener noreferrer">Bintanja and van de Wal</a> farther back.</li>
+            <li><strong>Estimated globe</strong> marks surfaces older than 120 ka in the recent sequence. Regional ice volumes and climate estimates guide the choice of younger maps to illustrate glacier growth and retreat. Individual ice margins and habitats are approximate.</li>
             <li><strong>Climate maps</strong> use Scotese's <a href="https://doi.org/10.5281/zenodo.8238875" target="_blank" rel="noopener noreferrer">temperature grids</a> and <a href="https://doi.org/10.5281/zenodo.10659112" target="_blank" rel="noopener noreferrer">Scotese et al. precipitation grids</a> (CC BY 4.0), resampled and coloured with PaleoDEM shorelines. These are regional estimates. The 65 Ma temperature map averages 60 and 70 Ma. Present-day precipitation uses NOAA's GPCP v2.3 climatology for 1991&ndash;2020.</li>
             <li><strong>Oxygen Curve:</strong> Mills et al. (2023) / GEOCARBSULF</li>
             <li><strong>Temperature Curve:</strong><br>

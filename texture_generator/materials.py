@@ -151,7 +151,7 @@ def surface(inputs, settings, start, end, overrides):
     variability = .46 * large + .33 * mid + .21 * fine
 
     temp, rainfall, mean_ice = inputs["climate"]
-    t = sample(temp, width, start, end, nodes=True)
+    t = sample(temp, width, start, end, nodes=inputs.get("temp_nodes", True))
     rain = sample(rainfall, width, start, end, nodes=inputs.get("rain_nodes", False))
     pack = sample(mean_ice, width, start, end)
     h = inputs["height"][band]
@@ -169,6 +169,17 @@ def surface(inputs, settings, start, end, overrides):
     else:
         inferred = frozen * np.maximum(above, (lat < -60).astype(np.float32))
     ice = mask("ice", inferred, 1.0 if ocean is None else ~ocean)
+    if "ice_cover" in inputs:
+        # A coarse mountain glacier cell can include exposed valleys. Keep
+        # the source extent for audit and apply fractional cover to all PBR
+        # channels together. An ice brush takes precedence over that estimate.
+        cover = inputs["ice_cover"][band]
+        cover = smooth(.04, .96, cover + (.20 * variability + .12 * fine) * (4 * cover * (1 - cover)))
+        if "ice" in overrides:
+            brush = overrides["ice"]
+            opacity = brush[..., 1] if brush.ndim == 3 else 1.
+            cover = cover + (1 - cover) * opacity
+        ice = active["ice_cover"] = ice * cover
     water = (1 - above) * (1 - ice)
     lake = mask("lake", inputs["lake"][band], above)
     ground = above * (1 - lake) * (1 - ice)

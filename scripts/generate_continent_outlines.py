@@ -58,8 +58,8 @@ def generate_outlines(input_path: Path, output_path: Path, thickness: int = 2):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate transparent, colored continent outlines from Color ID maps.")
-    parser.add_argument("--input", "-i", default="textures/continents_color_id", help="Input directory")
-    parser.add_argument("--output", "-o", default="textures/continents_outlines", help="Output directory")
+    parser.add_argument("--input", "-i", default="textures/continents_color_id/deep_time/medium", help="Input directory")
+    parser.add_argument("--output", "-o", default="textures/continents_outlines/deep_time/medium", help="Output directory")
     parser.add_argument("--thickness", "-t", type=int, default=3, help="Line thickness in pixels")
     parser.add_argument("--frame", "-f", default="all", help="Frames to process: 'all', '15', or '10-40'")
     

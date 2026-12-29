@@ -27,13 +27,13 @@ def read_settings():
     return settings
 
 
-def read_overrides(directory, width):
+def read_overrides(directory, width, *, extra=()):
     """Allow full grayscale masks or sparse straight-alpha brush strokes."""
     directory.mkdir(exist_ok=True, parents=True)
     edits = {}
     for path in directory.glob("*.png"):
         name = path.stem
-        if name not in (*MASKS[1:], *CHANNELS, "deep_ocean"):
+        if name not in (*MASKS[1:], *CHANNELS, "deep_ocean", *extra):
             raise ValueError(f"Unknown or protected mask {path.name}")
         arr = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
         if arr is None or arr.shape[:2] != (MASTER_WIDTH // 2, MASTER_WIDTH):
@@ -124,10 +124,10 @@ def prepare(width, settings):
     return inputs
 
 
-def bake(directory, width, settings, edits, *, frame=1, provider=prepare):
+def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_masks=()):
     inputs = provider(width, settings)
     shape = (width // 2, width)
-    masks = {name: np.empty(shape, np.uint8) for name in MASKS}
+    masks = {name: np.empty(shape, np.uint8) for name in (*MASKS, *extra_masks)}
     diffuse = np.empty((*shape, 3), np.uint16)
     normals = np.empty_like(diffuse)
     roughness = np.empty(shape, np.uint16)
@@ -150,7 +150,7 @@ def bake(directory, width, settings, edits, *, frame=1, provider=prepare):
         roughness[band] = encode(rough)
     del inputs
     reference = WORK / f"blender_edits/sealevel/earth_sealevel_mask_8k_{frame}.png"
-    if width == MASTER_WIDTH and reference.is_file():
+    if frame is not None and width == MASTER_WIDTH and reference.is_file():
         source = cv2.imread(str(reference), cv2.IMREAD_GRAYSCALE)
         if not np.array_equal(masks["land"], expected_land(source, edits)):
             raise ValueError("Coastline differs from the 8K reference plus ocean edits")
@@ -192,15 +192,18 @@ def reduce_map(im, key, width):
     return out
 
 
-def export(directory, settings, frame=1, *, channels=CHANNELS, texture_root=None):
-    print("Building the three application quality tiers", flush=True)
+def export(directory, settings, frame=1, *, channels=CHANNELS, texture_root=None,
+           master_width=MASTER_WIDTH):
+    print("Building application quality tiers", flush=True)
     if texture_root is None:
         texture_root = directory / "textures"
     for idx, key in enumerate(CHANNELS):
         if key not in channels:
             continue
-        master = read_master(directory, key, MASTER_WIDTH)
+        master = read_master(directory, key, master_width)
         for tier, widths in TIERS.items():
+            if max(widths) > master_width:
+                continue
             width = widths[idx]
             target = texture_root / tier / f"earth_{key}_{width // 1024}k_{frame}.jpg"
             target.parent.mkdir(exist_ok=True, parents=True)

@@ -7,6 +7,7 @@ import numpy as np
 from netCDF4 import Dataset
 from PIL import Image
 
+from frames import frame_id
 from biomes import LandDetail
 from earth import blur, load_dem, resize, saturate, smooth, temperature
 from materials import mix, noise_source, terrain_noise
@@ -44,7 +45,7 @@ def atlas_path(age):
 
 
 def paths(age):
-    files = [WORK / f"paleodems/{age//5+1}_paleodem_{age}.nc",
+    files = [WORK / f"paleodems/{frame_id(age)}_paleodem_{age}.nc",
              *(TEMP.parent / f"{a:03}_temp.csv" for a in temperature_ages(age)),
              RAIN, SOURCES / marble(8, 21600), SOURCES / HEIGHT]
     files.extend(atlas_path(a) for a in ICE_SOURCES.get(age, ()))
@@ -244,16 +245,23 @@ def prepare(age, width, settings, *, noise_maps=None):
     if len(temperature_ages(age)) == 2:
         temp = .5 * (temp + temperature(files[2]))
     rain = precipitation(age)
+    margin = ice_margin(age) if age in SHEETS else None
+    return prepare_fields(age, width, settings, dem, temp, rain, margin, noise_maps=noise_maps)
+
+
+def prepare_fields(age, width, settings, dem, temp, rain, margin, *, nodes=True, noise_maps=None):
+    """Share the same material synthesis with reconstructed time slices."""
     # Illustrative annual sea-ice concentration, separate from the atlas sheet.
     # A cold ocean needs a polar location as well as a low temperature.
-    latitude = np.linspace(90, -90, 181, dtype=np.float32)[:, None]
+    latitude = (np.linspace(90, -90, 181, dtype=np.float32) if nodes else
+                90 - (np.arange(len(temp), dtype=np.float32)+.5)*180/len(temp))[:, None]
     pack = smooth(52, 74, np.abs(latitude)) * (1 - smooth(-19, 1.5, temp))
-    pack = .25 * (pack[:-1] + pack[1:] + np.roll(pack[:-1] + pack[1:], -1, 1))
+    if nodes:
+        pack = .25 * (pack[:-1] + pack[1:] + np.roll(pack[:-1] + pack[1:], -1, 1))
     empty = np.broadcast_to(np.float32(0), dem.shape)
     glacier = empty
     height, detail = detail_fields(dem, width, age)
-    if age in SHEETS:
-        margin = ice_margin(age)
+    if margin is not None:
         glacier = resize(margin, width)
         # Smooth dome over submerged basins. Avoid following bedrock ridges
         # and avoid a vertical wall at the perimeter.
@@ -265,7 +273,7 @@ def prepare(age, width, settings, *, noise_maps=None):
     return dict(age=age, dem=dem, noise=noise_source(settings["seed"]), noise_maps=noise_maps,
                 climate=(temp, rain, pack),
                 coastal=coastal, land_detail=LandDetail(settings["seed"], age, analogs()[-1]),
-                rain_nodes=True, height=height, detail=detail, glacier=glacier, lake=empty,
+                temp_nodes=nodes, rain_nodes=nodes, height=height, detail=detail, glacier=glacier, lake=empty,
                 land_shader=ancient_land)
 
 

@@ -15,19 +15,44 @@
     "systemPromptContext": "The user is viewing present-day Earth (0 Ma, the Holocene epoch). Modern continents are in their familiar positions. Ice caps exist at both poles. Climate is relatively stable (Holocene interglacial). Modern humans have transformed ecosystems globally. Biodiversity includes ~8.7 million species. Major biomes include tropical rainforests, temperate forests, grasslands, tundra, and marine ecosystems. The Atlantic Ocean continues to widen. The Himalaya and Alps are geologically young and still rising."
   },
   {
+    "id": "last_glacial_maximum",
+    "label": "Last Glacial Maximum",
+    "period": "Quaternary",
+    "epoch": "Pleistocene",
+    "subdivision": "Late",
+    "type": "event",
+    "ma": 0.021,
+    "snapRadius": 0,
+    "climateData": {
+      "o2Percent": 20.9,
+      "co2Ppm": 190,
+      "tempC": 9.91
+    },
+    "climateOverride": true,
+    "staticAudio": false,
+    "systemPromptContext": "The user is viewing the Last Glacial Maximum, a snapshot at 21,000 years ago (21 ka). Ice covered much of Canada and northern Europe. Sea level was roughly 125 m lower, exposing Beringia, Doggerland, Sunda and Sahul. The maps are illustrative estimates. The rainfall layer represents total precipitation, including snow as water equivalent."
+  },
+  {
+    "id": "late_pleistocene",
+    "label": "Late Pleistocene",
+    "period": "Quaternary",
+    "epoch": "Pleistocene",
+    "subdivision": "Late",
+    "type": "period",
+    "ma": 0.129,
+    "staticAudio": false,
+    "systemPromptContext": "The selected time is in the Late Pleistocene. Ice sheets, sea level and coastlines changed substantially during this interval. Distinguish the requested age from the available globe snapshot. The 21 ka reconstruction is specific to the Last Glacial Maximum."
+  },
+  {
     "id": "mid_pleistocene",
     "label": "Middle Pleistocene",
     "period": "Quaternary",
     "epoch": "Pleistocene",
     "subdivision": "Middle",
     "type": "period",
-    "ma": 1,
-    "climateData": {
-      "o2Percent": 20.94,
-      "co2Ppm": 220,
-      "tempC": 14.81
-    },
-    "systemPromptContext": "The user is viewing Earth ~1 million years ago (Middle Pleistocene). The planet is in a glacial-interglacial cycle dominated by ~100,000-year Milankovitch cycles. Vast ice sheets covered much of North America and Eurasia during glacial maxima. Sea levels were significantly lower than today. Megafauna thrived: woolly mammoths, cave lions, giant ground sloths. Homo erectus was the dominant hominin. The English Channel did not yet exist; Britain was connected to mainland Europe by land."
+    "ma": 0.5,
+    "staticAudio": false,
+    "systemPromptContext": "The user is exploring the Middle Pleistocene, about 774,000 to 129,000 years ago. Glacial and interglacial conditions alternated. The exact selected date, available reconstruction and climate records can have different resolutions."
   },
   {
     "id": "early_quaternary",
