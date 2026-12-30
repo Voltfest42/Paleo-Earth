@@ -2,7 +2,7 @@
 
 For the Holocene and Pleistocene through 2.58 Ma, see [Recent ice, coastlines and climate](RECENT.md) and [Recent surface previews and installation](RECENT_SURFACES.md). Baking stays offline. A separate install step prepares the textures for the zoomed timelines.
 
-The [manifest](../data/frames.json) schedules 109 background frames from 0 to 540 Ma and a [21 ka Last Glacial Maximum event](LGM.md). Run `py -3.14 texture_generator/build_event.py` from the repository root to rebuild and install only the glacial event locally. It can also build a modern reference and seven selected prehistoric samples separately. The offline viewer reads original maps from `../textures/surface_legacy/`. All paths are relative to this folder unless otherwise specified.
+The [manifest](../data/frames.json) schedules 109 background frames from 0 to 540 Ma and three exact dates. Run `py -3.14 texture_generator/build_event.py` from the repository root to rebuild and install only the [21 ka Last Glacial Maximum](LGM.md) locally. The [5.5 Ma Messinian lowstand and 6 Ma comparison](RECONSTRUCTION.md#install-a-reviewed-date) have their own builder and installer. The offline viewer reads original maps from `../textures/surface_legacy/`. All paths are relative to this folder unless otherwise specified.
 
 For new ages between the existing PaleoDEMs, see [Irregular ages with GPlates](RECONSTRUCTION.md). The [127 Ma comparison](output/reconstructions/127Ma/review.html) and [validation dashboard](output/reconstructions/validation/index.html) are local previews. They leave the application timeline unchanged.
 
@@ -14,7 +14,7 @@ The staged output is in [output/timeline](output/timeline/). Open [review.html](
 - [textures](output/timeline/textures/) collects the 990 application JPEGs in three quality folders with the frame numbers expected by the renderer. Frame 1 corresponds to 0 Ma and frame 109 to 540 Ma. Frame 110 is the 21 ka event and uses the legacy 0 Ma map as its comparison. Normal and diffuse widths match at every tier. The shader applies the 2.0 scale once.
 - [inventory.csv](output/timeline/inventory.csv) records the source ages and mean weights of the masks after validation. These are averages over map pixels, not fractions of Earth's surface area.
 
-Use the local working data and downloaded sources described below. Run these commands from the **repository root**. The first command rebuilds the entire timeline. Choose the worker count according to available memory and CPU capacity. A single worker is the default.
+Use the local working data and downloaded sources described below. Run these commands from the **repository root**. The first command rebuilds the 109 background frames and 21 ka. It leaves the GPlates reconstructions alone. Choose the worker count according to available memory and CPU capacity. A single worker is the default.
 
 ```powershell
 py -3.14 texture_generator/timeline.py --jobs 4
@@ -38,7 +38,7 @@ For the 109 background frames, all three maps use the same signed PaleoDEM sampl
 
 Climate fields span land and ocean. Prehistoric climate nodes have 1-degree spacing. Interpolation gives regional gradients, with limited detail on small islands or in mountain rain shadows. Elevation supplies the antialiased shoreline and land fraction only. Both colour strips in `data/climate-maps.json` use the same value thresholds. Ocean colours are muted. Values beyond the end labels retain the endpoint colours. The keys and generators share the palette files. Illumination can affect brightness on the globe.
 
-Run these commands from the repository root to rebuild all 110 ages and an offline comparison of 12 ages at 2K. Add `--ages 10 15 20` to either bake command to update selected frames. The generators write directly to the quality folders in `textures/topography/deep_time/`, `textures/temperature/deep_time/` and `textures/rainfall/deep_time/`. Use `build_recent_maps.py` for the separate `recent` folders.
+Run these commands from the repository root to rebuild the same 110 ages and an offline comparison of 12 ages at 2K. Add `--ages 10 15 20` to either bake command to update selected frames. The generators write directly to the quality folders in `textures/topography/deep_time/`, `textures/temperature/deep_time/` and `textures/rainfall/deep_time/`. Use `build_recent_maps.py` for the separate `recent` folders.
 
 ```powershell
 py -3.14 texture_generator/topography.py --jobs 4
@@ -54,7 +54,7 @@ Work from the **repository root** with Node.js 24 and the generator dependencies
 
 For each base map and continent layer, put the time group (`deep_time` or `recent`) before the quality folder. Both continent layers currently share their 2K maps in `medium`. Political borders stay in `textures/borders/{high,medium,low}`. Empty tiers have a `.gitkeep` file so that Git preserves them. Packaging skips these markers and leaves the application folders unchanged.
 
-Run `py -3.14 scripts/package_surfaces.py` to validate 3,060 surface JPEGs, 2,664 thematic JPEGs, 330 border PNGs and 680 continent PNGs and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent map across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
+Run `py -3.14 scripts/package_surfaces.py` to validate 3,078 surface JPEGs, 2,682 thematic JPEGs, 336 border PNGs and 684 continent PNGs and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent map across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
 
 Use `py -3.14 scripts/deploy_staging.py <revision>` to check package hashes locally. Adding `--deploy` publishes to `dev.paleo-earth.com` using the active AWS CLI credentials. The command verifies the staging destination, backs up the old HTML, uploads the active folders and versioned JS and data, refreshes the texture paths in CloudFront and checks file sizes and sample downloads before replacing the page. Browsers can cache textures for five minutes.
 

@@ -605,7 +605,7 @@ export class Globe {
   // 21 ka. Keep the requested date for quality changes and map switches.
   setMa(ma, source = 'direct', stepYears = 1e6, direction) {
     const forward = direction ? direction > 0 : this._selectedMa === null || ma >= this._selectedMa;
-    const {frame, next} = texturePlan(ma, this.mapMode, stepYears, forward);
+    const {frame, next} = texturePlan(ma, this.mapMode, stepYears, forward, source === 'play');
     const key = `${frame.index}_${frame.ma}`;
     const scaleChanged = stepYears !== this._stepYears;
     this._selectedMa = ma;
@@ -873,6 +873,10 @@ export class Globe {
 
   get displayedMa() {
     return this._displayedMa;
+  }
+
+  get displayedFrame() {
+    return this._displayedFrame;
   }
 
   get recentFrame() {

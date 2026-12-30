@@ -99,7 +99,7 @@ function initBaseMaps(globe) {
   let context = 'main';
   let noticeTimer;
 
-  function addScale(label, stops, column) {
+  function addScale(label, stops, column, openEnded = true) {
     const heading = document.createElement('div');
     heading.textContent = label;
     const ramp = document.createElement('div');
@@ -108,8 +108,8 @@ function initBaseMaps(globe) {
     stops.forEach(([value], i) => {
       const tick = document.createElement('span');
       tick.style.left = `${100 * i / (stops.length - 1)}%`;
-      tick.textContent = (i === 0 && value < 0 ? '\u2264' : '') + value +
-                         (i === stops.length - 1 ? '+' : '');
+      tick.textContent = (openEnded && i === 0 && value < 0 ? '\u2264' : '') + value +
+                         (openEnded && i === stops.length - 1 ? '+' : '');
       ramp.append(tick);
     });
     scales.append(heading, ramp);
@@ -135,21 +135,28 @@ function initBaseMaps(globe) {
       if (relief) {
         title.textContent = 'Topography';
         unit.textContent = 'Metres';
-        if (source !== 'main') {
+        if (source === 'messinian') {
+          const note = document.createElement('p');
+          note.textContent = 'Exposed seabed lies below global sea level. Water depths start at the local water surface.';
+          scales.append(note);
+        } else if (source !== 'main') {
           const note = document.createElement('p');
           note.textContent = 'Heights include grounded ice. Depths use the sea level at this date.';
           if (source === 'analogue') note.textContent += ' Ice is estimated from younger reconstructions.';
           scales.append(note);
         }
         addScale('Land elevation', data.land, 1);
-        addScale('Ocean depth', data.ocean, 1);
+        if (source === 'messinian') addScale('Exposed basin floor', data.depression, 1, false);
+        addScale(source === 'messinian' ? 'Water depth' : 'Ocean depth', data.ocean, 1);
       } else {
         const palette = data[mode];
         title.textContent = palette.label;
         unit.textContent = palette.unit;
         const note = document.createElement('p');
         note.textContent = palette.note;
-        if (source !== 'main') {
+        if (source === 'messinian') {
+          note.textContent += '. The coastline shows the lowstand. Climate estimates exclude its local effects.';
+        } else if (source !== 'main') {
           note.textContent += source === 'analogue'
             ? '. Land uses younger climate maps with similar conditions.'
             : '. Land uses Beyer et al. climate grids.';
@@ -179,7 +186,8 @@ function initBaseMaps(globe) {
   globe.onMapChange = (mode, displayed, failed) => {
     syncSelection(mode, displayed);
     // Keep the key for the visible texture while the next one is loading.
-    const source = !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent';
+    const source = globe.displayedFrame?.scenario === 'messinian' ? 'messinian' :
+      !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent';
     if (current !== displayed || source !== context) drawKey(displayed, source);
     if (failed) {
       notice.textContent = 'Map unavailable. Try again.';

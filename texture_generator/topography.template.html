@@ -67,6 +67,7 @@ const initial = __INITIAL__;
 const candidate = __CANDIDATE__;
 const reviews = __REVIEWS__;
 const events = __EVENTS__;
+const scenarios = __SCENARIOS__;
 const series = Object.keys(reviews).length > 0;
 const frameIds = new Map(Object.entries(__IDS__).map(([ma,id]) => [Number(ma),id]));
 const loadJSON = async name => (__STOPS__)[name];
@@ -98,7 +99,6 @@ function point(lat,lon,distance){
 }
 function redraw(){
   const age = Number(menu.value);
-  if (el('basinKey')) el('basinKey').hidden = !events[age] || mode !== 'topography';
   el('reviewLink').hidden = !reviews[age];
   if (reviews[age]) el('reviewLink').href = reviews[age];
   const isFlat = view.value === 'Flat map';
@@ -133,6 +133,7 @@ try {
   view.value = 'Flat map';
   view.disabled = true;
   globe = {mapMode:'surface', recentFrame:!!recent,
+           get displayedFrame(){return {scenario:scenarios[menu.value]}},
            get estimatedFrame(){return !!recent && Number(menu.value) > .12},
            setMapMode(next){this.mapMode=next; this.onMapChange(next,next)}};
 }

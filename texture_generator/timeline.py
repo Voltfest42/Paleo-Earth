@@ -9,7 +9,7 @@ import time
 import cv2
 
 import generate
-from frames import AGES, FRAMES, frame_id, parse_age
+from frames import BASE_AGES as AGES, FRAMES, frame_id, parse_age
 import paleoland
 from reference_data import HERE, WORK, verify
 

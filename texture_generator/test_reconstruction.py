@@ -5,6 +5,7 @@ from unittest import TestCase
 import cv2
 import numpy as np
 
+from build_reconstruction import candidate_index, install_scheduled
 from plate_model import BORDERS, Model, ROT, TERRANES, partition, paths, political_lines, xyz
 from reconstruct import Reconstruction, area_fraction, bracket, offset_field, warp
 from reference_data import HERE
@@ -12,7 +13,21 @@ from validate_reconstruction import scores
 
 
 class RegistrationTests(TestCase):
+    def test_scheduled_rebuilds(self):
+        for age, index in [(5.5, 115), (6, 116)]:
+            self.assertEqual(candidate_index(age), index)
+            self.assertEqual(candidate_index(age, index), index)
+            self.assertEqual(bracket(age), (5, 10))
+        for age, index in [(0.021, 110), (5, 2), (5.5, 116), (6, 117), (7, 115)]:
+            with self.assertRaises(ValueError):
+                candidate_index(age, index)
+        for age in (.021, 5, 7):
+            with self.assertRaises(ValueError):
+                install_scheduled(age)
+
     def test_irregular_brackets(self):
+        self.assertEqual(bracket(5.75), (5, 10))
+        self.assertEqual(bracket(5, validation=True), (0, 10))
         for age, expected in [(1, (0, 5)), (4.25, (0, 5)), (66, (65, 70)),
                               (127, (125, 130)), (251.9, (250, 255)), (539.5, (535, 540))]:
             self.assertEqual(bracket(age), expected)

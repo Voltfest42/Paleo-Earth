@@ -1,16 +1,14 @@
 """Install recent surfaces, picking IDs and outlines locally from 8K bakes."""
 import argparse
-import filecmp
 import json
 from pathlib import Path
-import shutil
 import tempfile
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from texture_layout import RECENT, ROOT, recent_years, surface_files, continent_files
+from texture_layout import RECENT, ROOT, recent_years, surface_files, continent_files, install
 from build_event import extend_ids
 from generate_continent_outlines import generate_outlines
 from recent import DIRECT_END, SEA, SEA_EXTENSION, SEA_STACK, VOLUMES, sea_level
@@ -78,20 +76,6 @@ def validated_files(years, output):
             files.append((source, ROOT / name))
         files.extend(continent_maps(folder, key, ids, output))
     return files
-
-
-def install(source, dest):
-    if dest.exists() and filecmp.cmp(source, dest, shallow=False):
-        return False
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as handle:
-        temp = Path(handle.name)
-    try:
-        shutil.copyfile(source, temp)
-        temp.replace(dest)
-    finally:
-        temp.unlink(missing_ok=True)
-    return True
 
 
 def main():

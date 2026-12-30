@@ -5,18 +5,27 @@ import numpy as np
 from netCDF4 import Dataset
 
 import lgm
-from frames import AGES, FRAMES, frame_id, parse_age, schedule
+from frames import AGES, BASE_AGES, FRAMES, frame_id, parse_age, schedule
 
 
 class IrregularTests(TestCase):
     def test_schedule(self):
-        self.assertEqual(AGES[:3], (0, .021, 5))
+        self.assertEqual(AGES[:6], (0, .021, 5, 5.5, 6, 10))
+        self.assertEqual(BASE_AGES, (0, .021, *range(5, 541, 5)))
+        for age in (.021, 5.5, 6):
+            self.assertTrue(FRAMES[age]["exactOnly"])
+        self.assertEqual(FRAMES[5.5]["scenario"], "messinian")
+        self.assertNotIn("scenario", FRAMES[6])
+        self.assertNotIn("event", FRAMES[5.5])
         self.assertEqual(frame_id(parse_age('0.021')), 110)
         self.assertEqual(str(parse_age('5.0')), '5')
         for age in range(0, 541, 5):
             self.assertEqual(frame_id(age), age // 5 + 1)
 
     def test_bad_rows(self):
+        for change in (dict(exactOnly=False), dict(exactOnly="true"), dict(source="unknown")):
+            with self.assertRaises(ValueError):
+                schedule([FRAMES[0], {**FRAMES[5.5], **change}, FRAMES[540]])
         for age, index in [(.021, 2), (0, 111), (float('nan'), 111), (590, 111)]:
             with self.assertRaises(ValueError):
                 schedule([FRAMES[0], dict(ma=age, index=index, source='paleodem'), FRAMES[5], FRAMES[540]])

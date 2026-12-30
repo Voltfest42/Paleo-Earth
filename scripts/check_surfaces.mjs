@@ -166,6 +166,21 @@ assert.equal(c.adjacentFrame(0,true).ma,.021);
 assert.equal(c.adjacentFrame(5,false).ma,.021);
 assert.equal(c.adjacentFrame(.021,true).ma,5);
 assert.equal(c.adjacentFrame(.021,false).ma,0);
+assert.throws(()=>c.configureFrames(frames.map(f=>f.ma===5.5 ? {...f,exactOnly:'false'} : f)));
+assert.equal(c.texturePlan(5,'surface',10000,true).next,undefined);
+assert.equal(c.texturePlan(5,'surface',1e6,true).next.ma,5.5);
+assert.equal(c.texturePlan(6,'surface',1e6,false).next.ma,5.5);
+assert.equal(c.texturePlan(7,'surface',1e6,true,true).next.ma,10);
+assert.equal(c.texturePlan(7,'surface',1e6,false,true).next.ma,6);
+assert.equal(c.texturePlan(5,'surface',1e6,true,true).next.ma,6);
+assert.equal(c.texturePlan(6,'surface',1e6,false,true).next.ma,5);
+for (const [ma,id] of [[5,2],[5.49,2],[5.5,115],[5.51,2],[5.99,2],[6,116],[6.01,2],[7,2],[7.5,3]]) {
+  assert.equal(c.getFrameForMa(ma).index,id,'Map at '+ma+' Ma');
+}
+for (const frame of frames.filter(f=>f.exactOnly)) {
+  assert.equal(c.getFrameForMa(frame.ma),frame);
+  for (const delta of [-.000001,.000001]) assert(!c.getFrameForMa(frame.ma+delta).exactOnly);
+}
 for (const frame of frames.filter(f=>f.event)) {
   const kf = data('keyframes').find(k=>k.id===frame.event);
   assert(kf && kf.ma===frame.ma && kf.snapRadius===0);
@@ -173,7 +188,8 @@ for (const frame of frames.filter(f=>f.event)) {
   assert(data('summaries')[frame.event]?.body && data('wiki')[frame.event]?.sections.length);
 }
 for (let ma=0; ma<=540; ma++) {
-  assert.equal(c.getFrameForMa(ma).index,Math.round(ma/5)+1);
+  const exact = frames.find(f=>f.exactOnly && f.ma===ma);
+  assert.equal(c.getFrameForMa(ma).index,exact?.index ?? Math.round(ma/5)+1);
 }
 assert(!app.includes('setNormalScale('));
 const expectedPaths=new Set();
@@ -340,6 +356,37 @@ for (const [i, units] of ['Metres', '\u00b0C', 'mm/day'].entries()) {
   assert.notEqual(ramps[0].style.backgroundImage,ramps[1].style.backgroundImage);
   for (const ramp of ramps) assert.equal(ramp.children.length, i === 0 ? 6 : 8);
 }
+// The lowstand key follows the displayed map during loading, including a failed swap.
+await globe.setMapMode('topography');
+const mapScales = () => parts['.map-scales'].children;
+const basinKey = () => mapScales().some(el=>el.textContent==='Exposed basin floor');
+await globe.setMa(5.5,'drag'); // Leave 6 Ma uncached for the failure test.
+await flush();
+assert(basinKey());
+const reliefRamps = mapScales().filter(el=>el.className==='map-ramp');
+assert.equal(reliefRamps.length,3);
+assert.deepEqual(reliefRamps[1].children.map(el=>el.textContent),data('topography').depression.map(([n])=>String(n)));
+assert(!mapScales()[0].textContent.includes('grounded ice'));
+missing = c.baseMapPaths('topography',116)[0];
+await globe.setMa(6);
+assert.equal(warnings.length,2);
+assert.equal(globe.displayedMa,5.5);
+assert(basinKey());
+missing = null;
+await globe.setMa(6);
+await flush();
+assert(!basinKey());
+for (const mode of ['temperature','rainfall']) {
+  await globe.setMapMode(mode);
+  await globe.setMa(5.5);
+  await flush();
+  assert(mapScales()[0].textContent.includes('lowstand'));
+  assert(!basinKey());
+  await globe.setMa(5.51);
+  await flush();
+  assert(!mapScales()[0].textContent.includes('lowstand'));
+}
+await globe.setMa(0);
 buttons[3].change();
 await flush();
 assert(legend.hidden && globe.mapMode==='surface');
@@ -449,6 +496,20 @@ input.change();
 assert.equal(slider.currentMa,3);
 assert.equal(changes.at(-1).detail.ma,3);
 const {ageFromText, timeWindow, SCALES, bindTimelineData, recentContext, gaugeLookup} = deps['./timeline.js'].namespace;
+slider.setMa(5,1);
+maLabel.click();
+ui.ageAmount.value='5.5 Ma';
+ui.ageForm.submit({preventDefault(){}});
+assert.equal(slider.scaleIndex,0);
+assert.equal(slider.currentMa,5.5);
+assert.equal(slider.activeKeyframe.id,'late_neogene');
+assert.equal(maLabel.textContent,'5.5 Ma');
+assert(!slider._markers.some(({kf})=>kf.ma===5.5 || kf.ma===6));
+for (const [key,age] of [['ArrowLeft',6],['ArrowRight',5.5],['ArrowRight',5],['ArrowLeft',5.5]]) {
+  arrow(key);
+  assert.equal(slider.currentMa,age);
+}
+assert(!timeWindow(SCALES[0]).grid.includes(5.5));
 slider.reset();
 // Exercise the optional pause using a test-only schedule.
 const withHold = frames.map(f => f.ma === .021 ? {...f, holdMs:1800} : f);
@@ -723,6 +784,17 @@ assert.equal(gauges._gauges.co2.barValueEl.textContent,'220 ppm');
 slider.setMa(5.001,0);
 assert(sources.textContent.includes('No gauge data'));
 for (const key of gaugeKeys) assert.equal(gauges._gauges[key].valueEl.textContent,'—');
+slider.setMa(5.5);
+await flush();
+assert.equal(globe.displayedFrame.index,115);
+assert.equal(chat.age,5.5);
+assert.equal(sources.textContent,'Messinian lowstand  /  No gauge data');
+for (const key of gaugeKeys) assert.equal(gauges._gauges[key].valueEl.textContent,'—');
+slider.setMa(6);
+await flush();
+assert.equal(globe.displayedFrame.index,116);
+assert.equal(sources.textContent,'');
+assert.equal(gauges._gauges.co2.target,climate[6].co2Ppm);
 slider.setMa(.045,3);
 await flush();
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'211 ppm');
@@ -824,7 +896,7 @@ assert(!visible.disposed);
 missing=null;
 await globe.setMa(.006,'direct',100);
 assert.equal(globe.displayedMa,.006);
-assert.equal(warnings.length,2);
+assert.equal(warnings.length,3);
 
 // Walk each schedule with an empty recent cache, including lookahead.
 // Check the selected file against the deployed folder and suffix, independent
@@ -858,5 +930,5 @@ for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
     assert.equal(recentLoads().length,(mode==='surface'?5:3)*years.length);
   }
 }
-assert.equal(warnings.length,2);
+assert.equal(warnings.length,3);
 console.log('Verified',count,'main frames and recent maps across four map types, three tiers, four time scales, playback, layers and gauges.');

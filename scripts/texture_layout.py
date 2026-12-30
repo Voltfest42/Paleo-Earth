@@ -1,7 +1,10 @@
 """Shared allowlist for the application texture package and staging upload."""
 
+import filecmp
 from pathlib import Path
+import shutil
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "texture_generator"))
@@ -15,6 +18,21 @@ RECENT = f"{SURFACE}/recent"
 DIFFUSE_MAPS = ("textures/topography", "textures/temperature", "textures/rainfall")
 BORDERS = "textures/borders"
 TIERS = {"high": (4, 2), "medium": (2, 1), "low": (1, 1)}
+
+
+def install(source, dest):
+    """Replace one validated runtime file atomically, leaving identical files alone."""
+    if dest.exists() and filecmp.cmp(source, dest, shallow=False):
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        shutil.copyfile(source, temp)
+        temp.replace(dest)
+    finally:
+        temp.unlink(missing_ok=True)
+    return True
 
 
 def surface_files(root, frame):

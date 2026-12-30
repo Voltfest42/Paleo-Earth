@@ -18,7 +18,9 @@ const events = moduleText.includes('const events = ') ? data('events') : {};
 const links = series ? data('reviews') : {};
 const candidates = series ? Object.entries(links) : [[data('initial'),'review.html']];
 const hashes = {};
-const references = new Set(JSON.parse(fs.readFileSync(new URL('../data/frames.json',import.meta.url))).map(f=>f.ma));
+const scheduled = JSON.parse(fs.readFileSync(new URL('../data/frames.json',import.meta.url)));
+const references = new Set(scheduled.map(f=>f.ma));
+const legacyKey = html.includes('id="basinKey"');
 for (const [ma,link] of candidates) {
   const viewer = path.join(directory,decodeURIComponent(link));
   assert(fs.existsSync(viewer),viewer);
@@ -26,12 +28,14 @@ for (const [ma,link] of candidates) {
   assert.equal(meta.ma,Number(ma));
   assert.deepEqual(events[ma],meta.event);
   if (meta.event) {
-    assert(html.includes('id="basinKey"'));
     assert(html.includes('Exposed basin floor'));
     if (!series) assert(html.includes('https://doi.org/'+meta.event.doi));
   }
   assert(ages.includes(meta.ma) && meta.anchors.every(a => ages.includes(a)));
-  assert(!references.has(meta.ma));
+  if (references.has(meta.ma)) {
+    assert(scheduled.some(f=>f.source==='gplates' && f.ma===meta.ma && f.index===meta.index));
+    references.delete(meta.ma);
+  }
   Object.assign(hashes,meta.output_sha256);
 }
 assert.equal(ages.length,new Set(ages).size);
@@ -58,12 +62,15 @@ for (const [file,url] of Object.entries(maps)) {
 function element(){
   return {style:{}, dataset:{}, clientWidth:1280, clientHeight:720, classList:{toggle(){}},
     getContext(){return {clearRect(){}}}, setAttribute(k,v){this[k]=v}, getAttribute(k){return this[k]},
-    appendChild(){},append(){},add(){},replaceChildren(){},querySelector:element,
+    children:[],appendChild(){},append(...nodes){this.children.push(...nodes)},add(){},
+    replaceChildren(){this.children=[]},querySelector:element,
     addEventListener(type,fn){this[type]=fn}};
 }
 const elements = new Map();
+const scales = element();
 function get(id){
   if (!elements.has(id)) elements.set(id,element());
+  if (id==='mapLegend') elements.get(id).querySelector = q=>q==='.map-scales' ? scales : element();
   return elements.get(id);
 }
 const radios = ['surface','rainfall','temperature','topography'].map(value=>
@@ -135,7 +142,9 @@ for(const age of ages){
     await settle();
     assert.equal(globe._displayedMode,radio.value);
     if (Object.keys(events).length) {
-      assert.equal(get('basinKey').hidden,!events[age] || radio.value !== 'topography');
+      const basin = legacyKey ? !get('basinKey').hidden :
+        scales.children.some(el=>el.textContent==='Exposed basin floor') && !get('mapLegend').hidden;
+      assert.equal(basin,!!events[age] && radio.value==='topography');
       if (events[age]) assert(get('viewStatus').textContent.includes(events[age].name));
     }
     get('view').value='Flat map';

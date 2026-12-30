@@ -10,7 +10,7 @@ from plate_model import TERRANES, partition
 from reference_data import WORK
 import topography
 
-ANCHORS = tuple(a for a, row in FRAMES.items() if row["source"] == "paleodem" and not row.get("event"))
+ANCHORS = tuple(a for a, row in FRAMES.items() if row["source"] == "paleodem" and not row.get("exactOnly"))
 NATIVE = 3600
 
 

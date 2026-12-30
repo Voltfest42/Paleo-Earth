@@ -12,8 +12,13 @@ def schedule(rows):
         if (type(age) not in (int, float) or not math.isfinite(age) or age <= max(by_age, default=-1)
                 or type(index) is not int or index < 1 or index in indices):
             raise ValueError(f"Invalid frame, duplicate ID or unsorted age: {row}")
-        if row.get("source") not in ("paleodem", "lgm"):
+        if row.get("source") not in ("paleodem", "lgm", "gplates"):
             raise ValueError(f"Unknown reconstruction source: {row}")
+        if not isinstance(row.get("exactOnly", False), bool) or (
+                row.get("exactOnly") and age in (0, 540)):
+            raise ValueError(f"Invalid exact date: {row}")
+        if row["source"] in ("lgm", "gplates") and not row.get("exactOnly"):
+            raise ValueError(f"Expected an exact date for this reconstruction: {row}")
         if row["source"] == "lgm" and (age != .021 or not row.get("event")):
             raise ValueError("The LGM provider is specific to the 21 ka event")
         if "borderSource" in row and row["borderSource"] not in indices:
@@ -27,6 +32,8 @@ def schedule(rows):
 
 FRAMES = schedule(json.loads((Path(__file__).resolve().parents[1] / "data/frames.json").read_text()))
 AGES = tuple(FRAMES)
+# GPlates frames use build_reconstruction.py, with separate masters and validation.
+BASE_AGES = tuple(age for age in AGES if FRAMES[age]["source"] != "gplates")
 
 
 def frame_id(age):

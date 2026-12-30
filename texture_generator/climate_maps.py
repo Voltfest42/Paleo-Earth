@@ -11,7 +11,7 @@ from generate import TIERS, read_settings
 from paleoland import RAIN, RAIN_SHA256, precipitation, temperature_ages
 from reference_data import HERE, TEMP, digest
 from topography import elevation, save_diffuse
-from frames import AGES, FRAMES, parse_age
+from frames import BASE_AGES as AGES, FRAMES, parse_age
 
 PALETTES = json.loads((HERE.parent / "data/climate-maps.json").read_text(encoding="utf-8"))
 DEST = HERE.parent / "textures"

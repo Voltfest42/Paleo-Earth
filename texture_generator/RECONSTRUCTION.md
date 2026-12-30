@@ -1,6 +1,20 @@
 # Irregular ages with GPlates
 
-This is a local candidate builder. The live schedule, the application's texture folders and the LGM builder are independent of these experiments.
+Baking creates local candidates. The [application schedule](../data/frames.json) includes two of them, the **5.5 Ma Messinian lowstand** (115) and its **6 Ma comparison** (116). Both use the 5 and 10 Ma PaleoDEMs. Other candidates stay offline. The regular and LGM generators leave these two dates alone.
+
+In the app, click the displayed age and enter `5.5 Ma`. Centre the Mediterranean, focus the Deep time slider and press Left to see 6 Ma. Press Right twice to step through 5.5 to 5 Ma. The two added maps appear only at their exact dates. Nearby selections such as 5.49, 5.51 and 6.01 Ma still show 5 Ma. The existing Late Neogene text covers the interval. There are no gauge readings for 5.5 Ma.
+
+## Install a reviewed date
+
+The runtime files are included in the checkout. Use the following commands from the repository root only to reinstall the reviewed bakes after a change. Each requires a complete local candidate folder.
+
+```powershell
+py -3.14 texture_generator/build_reconstruction.py --age 5.5 --install
+py -3.14 texture_generator/build_reconstruction.py --age 6 --install
+node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs
+```
+
+The installer checks the scheduled GPlates ID, source dates, sea level and event settings against `bake.json`. It checks dimensions and hashes for all 23 assets per date before copying them into the [runtime layout](../scripts/texture_layout.py). It accepts older candidate paths, skips identical files and verifies the installed hashes. The 8K masters, source grids and previews stay in the local output folder.
 
 ## Review a candidate
 
@@ -21,7 +35,7 @@ node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs te
 
 ## Messinian lowstand at 5.5 Ma
 
-The [4K viewer](output/reconstructions/5.5Ma/review.html) opens over the Mediterranean. **Before drawdown** opens the [unmodified 5.5 Ma interpolation](output/reconstructions/background/5.5Ma/review.html) in a second tab at the same camera angle. In the combined viewer, select **5.5 Ma · Messinian lowstand** and use the **Mediterranean** camera preset.
+The [4K viewer](output/reconstructions/5.5Ma/review.html) opens over the Mediterranean. **Same age without drawdown** (formerly **Before drawdown**) links to the [unmodified 5.5 Ma interpolation](output/reconstructions/background/5.5Ma/review.html) at the same camera angle. For an earlier sea use 6 Ma. In the combined viewer select **5.5 Ma · Messinian lowstand**, enable **Include reference frames** and use the **Mediterranean** camera preset to compare 5, 5.5 and 6 Ma.
 
 The frame represents a lowstand near 5.5 Ma. [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752), reference run M0 at 5.546 Ma, gives levels of −1,795 m in the west and −1,664 m in the east. Water levels varied over time. Other estimates differ, especially in the west, as illustrated by [the chlorine isotope reconstruction](https://doi.org/10.1038/s41467-024-53781-6). The timing, shoreline and amount of exposed land here are scenario-dependent.
 
@@ -31,12 +45,14 @@ The [regional modifier](messinian.py) closes the shallow Gibraltar gateway with 
 - The surface uses the exposed bed for normals and a procedural mix of bare sediment and salt. The topographic key adds a separate scale for exposed terrain below global sea level. Water depths use the local water surface. The two climate maps use the revised coastline with the original climate fields.
 - The scenario and the fraction of previously submerged basin area exposed by drawdown are recorded in `bake.json`. This fraction is area-weighted and excludes the small gateway sill.
 
-To reproduce the comparison, build the background first so the event viewer can link to it. Then rebuild the series with the command above. The event is specific to the 5.5 Ma candidate and assumes zero global sea-level offset.
+To reproduce the comparison, build the same-age background first so the event viewer can link to it. Then rebuild the series with the command above. These commands produce offline files. Review them before running the installer. The lowstand assumes zero global sea-level offset.
 
 ```powershell
 py -3.14 texture_generator/build_reconstruction.py --age 5.5 --index 115 --background-only
 py -3.14 texture_generator/build_reconstruction.py --age 5.5 --index 115
+py -3.14 texture_generator/build_reconstruction.py --age 6 --index 116
 node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs texture_generator/output/reconstructions/5.5Ma
+node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs texture_generator/output/reconstructions/6Ma
 ```
 
 ## Build from the repository root
@@ -49,10 +65,10 @@ py -3.14 texture_generator/build_reconstruction.py --age 127
 node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs texture_generator/output/reconstructions/127Ma
 ```
 
-The first command is an optional benchmark. The second runs the entire candidate build, including the 4K review page. A different age can be fractional, for example `--age 201.3`. Use a new age strictly between 0 and 540 Ma. The builder excludes event frames such as 21 ka when looking for its two neighbouring PaleoDEMs. An existing grid age can instead be evaluated with `validate_reconstruction.py --ages 125`.
+The first command is an optional benchmark. The second runs the entire candidate build, including the 4K review page. Choose a new age strictly between 0 and 540 Ma, such as `--age 201.3`, or rebuild a scheduled GPlates age under its own ID. Only regular PaleoDEMs anchor reconstructions. An existing grid age can be evaluated with `validate_reconstruction.py --ages 125`.
 
 - Set `GPLATES_EXE` to an executable path if GPlates is outside PATH and the default Windows installation. Set `PALEOMAP_MODEL` to the directory containing `PALEOMAP_PlateModel.rot`, `PALEOMAP_TerranePolygons.gpmlz` and `PALEOMAP_PoliticalBoundaries.gpmlz` if needed. The default is `GeoData/FeatureCollections/AltPlateReconstructions/Scotese_PALEOMAP_GlobalPlateModel` beside the executable.
-- The example uses candidate ID 111. By default the builder reuses the ID in a completed bake or chooses the next unused runtime ID for a new folder. Assign distinct IDs with `--index` if preparing multiple candidates for eventual integration. No candidate becomes active automatically.
+- The example uses candidate ID 111. The builder reuses the scheduled ID or the ID in a completed bake. For a new folder it chooses an ID above the scheduled and completed candidates. Assign distinct IDs with `--index` if preparing multiple candidates concurrently. No candidate becomes active automatically.
 - Default sea level comes from the signed source heights. Use `--sea-level 10` to raise it another ten metres or `--sea-level -10` to lower it. This is a uniform offset, applied before mask generation.
 - Preserve manual [overrides](overrides/README.md) in `texture_generator/overrides/127Ma/`. Rerunning the same candidate replaces generated files. For an age between 0 and 5 Ma, retain the staged modern ice mask under `output/timeline/0Ma/masks/ice.png`.
 - Regenerate only the viewer with `py -3.14 texture_generator/review_topography.py --candidate texture_generator/output/reconstructions/127Ma`. It verifies candidate hashes before embedding the files.

@@ -50,7 +50,7 @@ export function timeWindow(scale, frames = TEXTURE_FRAMES) {
     stops.add(frame.ma);
     // Keep point events out of the full 540 Ma drag intervals. Include them
     // in the finer grids and in keyboard navigation at every scale.
-    if (!frame.event || stepYears < MILLION) grid.add(frame.ma);
+    if (!frame.exactOnly || stepYears < MILLION) grid.add(frame.ma);
   }
   const ordered = values => [...values].sort((a,b) => a-b);
   const bands = scale.bands.filter(b => b.end > min && b.start < max).map(b => ({
@@ -166,7 +166,10 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
     const ma = slider.currentMa;
     const details = [];
     const notes = [];
-    if (globe.estimatedFrame) {
+    if (globe.displayedFrame?.scenario === 'messinian' && globe.displayedMa === ma) {
+      details.push('Messinian lowstand');
+      notes.push('One reconstruction of the Mediterranean at low water. The shoreline is uncertain.');
+    } else if (globe.estimatedFrame) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Beyond 120 ka, younger maps with similar conditions stand in for ice and climate. Coastlines use dated sea levels and modern bedrock.');
     } else if (globe.displayedMa != null && globe.displayedMa !== ma) {

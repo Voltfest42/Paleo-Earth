@@ -1,7 +1,9 @@
 [
   {"index": 1, "ma": 0, "source": "paleodem"},
-  {"index": 110, "ma": 0.021, "source": "lgm", "event": "last_glacial_maximum", "plateMa": 0, "borderSource": 1},
+  {"index": 110, "ma": 0.021, "source": "lgm", "exactOnly": true, "event": "last_glacial_maximum", "plateMa": 0, "borderSource": 1},
   {"index": 2, "ma": 5, "source": "paleodem"},
+  {"index": 115, "ma": 5.5, "source": "gplates", "exactOnly": true, "scenario": "messinian"},
+  {"index": 116, "ma": 6, "source": "gplates", "exactOnly": true},
   {"index": 3, "ma": 10, "source": "paleodem"},
   {"index": 4, "ma": 15, "source": "paleodem"},
   {"index": 5, "ma": 20, "source": "paleodem"},

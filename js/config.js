@@ -43,28 +43,30 @@ export let TEXTURE_FRAMES = [];
 export let TIMELINE_STOPS = [];
 export let SCRUB_STOPS = [];
 let background = [];
-let events = new Map();
+let exactFrames = new Map();
 
 export function configureFrames(rows) {
   const ids = new Set();
   for (const [i, row] of rows.entries()) {
     if (!Number.isInteger(row.index) || row.index <= 0 || ids.has(row.index) ||
         !Number.isFinite(row.ma) || (i && rows[i - 1].ma >= row.ma) ||
+        (row.exactOnly !== undefined && typeof row.exactOnly !== 'boolean') ||
         (row.holdMs != null && (!Number.isFinite(row.holdMs) || row.holdMs < 0))) {
       throw new Error('Invalid or unsorted texture frame at position ' + i);
     }
     ids.add(row.index);
   }
-  if (rows[0]?.ma !== MIN_MA || rows.at(-1)?.ma !== MAX_MA || rows[0].event || rows.at(-1).event) {
+  if (rows[0]?.ma !== MIN_MA || rows.at(-1)?.ma !== MAX_MA || rows[0].exactOnly || rows.at(-1).exactOnly) {
     throw new Error('Incomplete texture frame manifest');
   }
   TEXTURE_FRAMES = rows;
-  background = rows.filter(row => !row.event);
-  events = new Map(rows.filter(row => row.event).map(row => [row.ma, row]));
+  // Map selection is independent of the optional link to an educational event.
+  background = rows.filter(row => !row.exactOnly);
+  exactFrames = new Map(rows.filter(row => row.exactOnly).map(row => [row.ma, row]));
   const integers = Array.from({length: MAX_MA - MIN_MA + 1}, (_, i) => MIN_MA + i);
   TIMELINE_STOPS = [...new Set([...integers, ...rows.map(row => row.ma)])].sort((a, b) => a - b);
-  // Fractional events are reached explicitly or during a playback crossing.
-  SCRUB_STOPS = TIMELINE_STOPS.filter(ma => Number.isInteger(ma) || !events.has(ma));
+  // Exact fractional stops remain accessible by age entry and keyboard.
+  SCRUB_STOPS = TIMELINE_STOPS.filter(ma => Number.isInteger(ma) || !exactFrames.has(ma));
 }
 
 export function formatAge(ma) {
@@ -169,7 +171,7 @@ export const texturePath = diffusePath;
 // a midpoint tie toward the older frame, preserving the original behaviour.
 export function getFrameForMa(ma) {
   const age = Math.min(MAX_MA, Math.max(MIN_MA, Number(ma) || 0));
-  if (events.has(age)) return events.get(age);
+  if (exactFrames.has(age)) return exactFrames.get(age);
   if (!background.length) throw new Error('Texture frames have not been loaded');
   let lo = 0, hi = background.length - 1;
   while (lo < hi) {
@@ -183,6 +185,21 @@ export function getFrameForMa(ma) {
 export function adjacentFrame(ma, forward) {
   const pos = TEXTURE_FRAMES.findIndex(frame => frame.ma === ma);
   return pos < 0 ? undefined : TEXTURE_FRAMES[pos + (forward ? 1 : -1)];
+}
+
+// At 7 Ma the globe is back on the 5 Ma map. Follow the selected age
+// through the playback grid instead of preloading the lowstand again.
+function nextPlaybackFrame(ma, forward) {
+  const current = getFrameForMa(ma);
+  const step = forward ? 1 : -1;
+  const start = forward ? TIMELINE_STOPS.findIndex(age => age > ma)
+                        : TIMELINE_STOPS.findLastIndex(age => age < ma);
+  for (let i = start; i >= 0 && i < TIMELINE_STOPS.length; i += step) {
+    const age = TIMELINE_STOPS[i];
+    const next = getFrameForMa(age);
+    if (next.exactOnly && !Number.isInteger(age) && !next.holdMs) continue;
+    if (next !== current) return next;
+  }
 }
 
 // Each map samples a subset of the same dated geography. The selected age,
@@ -234,7 +251,7 @@ export function recentSurfaceAges(stepYears) {
 
 // Resolve foreground and lookahead together so the latter cannot accidentally
 // walk the fine series during a coarser traversal. Midpoint ties go older.
-export function texturePlan(ma, mode, stepYears, forward) {
+export function texturePlan(ma, mode, stepYears, forward, playing = false) {
   const schedule = recentSchedules.get(mode)?.get(stepYears);
   if (schedule && ma >= 0 && ma <= schedule.at(-1).ma) {
     const year = Math.round(ma * 1e6);
@@ -243,9 +260,9 @@ export function texturePlan(ma, mode, stepYears, forward) {
     return {frame: schedule[i], next: schedule[i + (forward ? 1 : -1)]};
   }
   const frame = getFrameForMa(ma);
-  const next = adjacentFrame(frame.ma, forward);
-  // The legacy event at 21 ka isn't visited in a recent view.
-  return {frame, next: schedule && next?.ma === .021 ? undefined : next};
+  const next = playing && !schedule ? nextPlaybackFrame(ma, forward) : adjacentFrame(frame.ma, forward);
+  // Recent timelines never visit numbered 21 ka or frames beyond 5 Ma.
+  return {frame, next: schedule && (next?.ma === .021 || next?.ma > 5) ? undefined : next};
 }
 
 // â”€â”€â”€ Keyframe detection threshold â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

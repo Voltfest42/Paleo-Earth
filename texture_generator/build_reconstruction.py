@@ -1,4 +1,4 @@
-"""Bake an isolated irregular-age candidate with PALEOMAP and GPlates."""
+"""Bake an irregular age offline, or install a verified, scheduled GPlates bake locally."""
 import argparse
 import json
 
@@ -14,10 +14,10 @@ import generate
 import messinian
 import paleoland
 from plate_model import BORDERS, OUTPUT, Model, political_lines
-from reconstruct import NATIVE, Reconstruction, area_fraction, terrain, warp
+from reconstruct import NATIVE, Reconstruction, area_fraction, bracket, terrain, warp
 from reference_data import HERE, digest
 import topography
-from texture_layout import continent_files, texture_layout
+from texture_layout import continent_files, install, texture_layout
 
 ROOT = HERE.parent
 WIDTH = generate.MASTER_WIDTH
@@ -143,9 +143,55 @@ def verify_masters(directory, land):
             raise ValueError("Sea ice on land")
 
 
+def candidate_index(age, index=None):
+    """A scheduled reconstruction owns its ID, including during offline rebuilds."""
+    row = FRAMES.get(age)
+    if row:
+        if row["source"] != "gplates" or index not in (None, row["index"]):
+            raise ValueError(f"Candidate conflicts with the scheduled frame at {age} Ma")
+        return row["index"]
+    taken = {f["index"] for f in FRAMES.values()}
+    if index is None:
+        record = OUTPUT / name(age) / "bake.json"
+        if record.exists():
+            index = json.loads(record.read_text())["index"]
+        else:
+            # Other offline candidates can have higher IDs than the active manifest.
+            taken.update(json.loads(p.read_text())["index"] for p in OUTPUT.glob("*Ma/bake.json"))
+            index = max(taken) + 1
+    if type(index) is not int or index <= 0 or index in taken:
+        raise ValueError("Choose an unused texture ID")
+    return index
+
+
+def install_scheduled(age):
+    """Only copy reviewed runtime assets. Preserve the original bake and its layout."""
+    row = FRAMES.get(age)
+    if not row or row["source"] != "gplates":
+        raise ValueError("Only scheduled GPlates ages can be installed")
+    directory = OUTPUT / name(age)
+    record = json.loads((directory / "bake.json").read_text())
+    scenario = messinian.SCENARIO if age == messinian.AGE else None
+    expected = "messinian" if scenario else None
+    if (record["source"] != row["source"] or record["ma"] != age or record["index"] != row["index"]
+            or tuple(record["anchors"]) != bracket(age) or record["sea_level_offset_m"] != 0
+            or row.get("scenario") != expected or record.get("event") != scenario):
+        raise ValueError(f"Unexpected reconstruction or scenario at {age} Ma")
+    hashes = verify(directory, row["index"])
+    if hashes != record["output_sha256"]:
+        raise ValueError(f"Candidate textures changed after baking at {age} Ma")
+    changed = 0
+    for path in texture_layout([row]):
+        source = candidate_path(directory, path)
+        changed += install(directory / source, ROOT / path)
+        if digest(ROOT / path) != hashes[source]:
+            raise ValueError(f"Installed file differs from bake: {path}")
+    print(f"{age} Ma: verified {len(hashes)} textures, installed {changed} locally")
+
+
 def build(age, sea_level=0., *, index=None, background_only=False):
-    if not 0 < age < 540 or age in FRAMES or not np.isfinite(sea_level):
-        raise ValueError("Use a new age and a finite sea-level offset")
+    if not 0 < age < 540 or not np.isfinite(sea_level):
+        raise ValueError("Use an intermediate age and a finite sea-level offset")
     if int(age) == age:
         age = int(age)
     lowstand = age == messinian.AGE and not background_only
@@ -153,11 +199,7 @@ def build(age, sea_level=0., *, index=None, background_only=False):
         raise ValueError("The Messinian lowstand uses a fixed ocean datum. Use --background-only for other offsets.")
     directory = (OUTPUT / "background" if background_only else OUTPUT) / name(age)
     record = directory / "bake.json"
-    taken = {f["index"] for f in FRAMES.values()}
-    if index is None:
-        index = json.loads(record.read_text())["index"] if record.exists() else max(taken)+1
-    if index <= 0 or index in taken:
-        raise ValueError("Choose an unused texture ID")
+    index = candidate_index(age, index)
     model = Model.installed()
     surface = directory / candidate_path(directory, "textures/surface/deep_time")
     if any((surface / "high").glob("*.jpg")) and not (
@@ -237,12 +279,18 @@ def build(age, sea_level=0., *, index=None, background_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--age", type=parse_age, required=True)
-    parser.add_argument("--index", type=int, help="Candidate-only ID, defaults to the existing or next free runtime ID")
+    parser.add_argument("--index", type=int, help="Defaults to the scheduled, existing or next free ID")
+    parser.add_argument("--install", action="store_true", help="Verify and install an existing scheduled bake without rebuilding")
     parser.add_argument("--background-only", action="store_true",
                         help="Omit event modifiers and save separately under reconstructions/background")
     parser.add_argument("--sea-level", type=float, default=0,
                         help="Additional metres relative to interpolated seas. Positive raises sea level.")
     args = parser.parse_args()
+    if args.install:
+        if args.index is not None or args.background_only or args.sea_level != 0:
+            parser.error("--install only takes --age")
+        install_scheduled(args.age)
+        raise SystemExit(0)
     directory = build(args.age, args.sea_level, index=args.index, background_only=args.background_only)
     import review_topography
     review_topography.build(directory / "review.html", candidate=directory)

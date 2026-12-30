@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from frames import AGES, FRAMES, frame_id, parse_age
+from frames import BASE_AGES as AGES, FRAMES, frame_id, parse_age
 from earth import load_dem, resize
 from generate import MASTER_WIDTH, TIERS, ocean_selection, read_settings
 from reference_data import HERE, WORK
@@ -16,8 +16,7 @@ DEST = HERE.parent / "textures/topography/deep_time"
 PALETTE = HERE.parent / "data/topography.json"
 
 # Negative land elevations need a separate ramp from water depth.
-DEPRESSION = [(-1800, "#82465a"), (-1200, "#bd6b47"), (-600, "#eeb55f"),
-              (-200, "#dce084"), (0, "#549456")]
+DEPRESSION = json.loads(PALETTE.read_text(encoding="utf-8"))["depression"]
 
 
 def colors():

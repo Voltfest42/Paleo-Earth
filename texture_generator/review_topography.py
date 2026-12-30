@@ -18,8 +18,8 @@ RECENT_BP = (0, 6000, 12000, 15000, 18000, 21000, 40000, 64000, 120000,
 
 def candidate_schedule(folders, references=()):
     """Keep local candidates out of the application's frame manifest."""
-    from build_reconstruction import verify
-    rows = list(FRAMES.values())
+    from build_reconstruction import candidate_index, verify
+    rows = FRAMES.copy()
     ages = set(references)
     roots = {}
     events = {}
@@ -28,7 +28,8 @@ def candidate_schedule(folders, references=()):
     for folder in folders:
         meta = json.loads((folder / "bake.json").read_text())
         age, idx = meta["ma"], meta["index"]
-        if age in FRAMES or age in roots or idx in {r["index"] for r in rows}:
+        candidate_index(age, idx)
+        if age in roots or idx in {r["index"] for a, r in rows.items() if a != age}:
             raise ValueError("This candidate conflicts with a scheduled frame")
         if verify(folder, idx) != meta["output_sha256"]:
             raise ValueError(f"Candidate textures changed after baking at {age} Ma")
@@ -40,18 +41,10 @@ def candidate_schedule(folders, references=()):
         if "event" in meta:
             events[age] = meta["event"]
         ages.add(age)
-        rows.append(dict(ma=age, index=idx))
-    return sorted(ages), sorted(rows, key=lambda row: row["ma"]), roots, events
-
-
-def basin_key():
-    from topography import DEPRESSION
-    colors = ",".join(color for _, color in DEPRESSION)
-    labels = "".join(f'<span style="left:{100*i/(len(DEPRESSION)-1)}%">{value}</span>'
-                     for i, (value, _) in enumerate(DEPRESSION))
-    return ('<div class="map-scales" id="basinKey" hidden>Exposed basin floor (m)'
-            f'<div class="map-ramp" style="background-image:linear-gradient(to right,{colors})">{labels}</div>'
-            '<p>Land is relative to global sea level. Water depth is measured from the local surface.</p></div>')
+        # A same-age background comparison must not inherit the lowstand key.
+        rows[age] = dict(ma=age, index=idx, exactOnly=True,
+                         scenario=FRAMES.get(age, {}).get("scenario") if age in events else None)
+    return sorted(ages), [rows[a] for a in sorted(rows)], roots, events
 
 
 def build(target, initial=0, *, candidate=None, series=(), references=(), recent=False):
@@ -92,8 +85,6 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
     previews = "images/map-types.jpg"
     button = button.replace(previews, review.url((ROOT / previews).read_bytes(), "image/jpeg"))
     key = re.search(r'<details id="mapLegend".*?id="mapNotice".*?</div>', index, re.S)[0]
-    if events:
-        key = key.replace("</details>", basin_key() + "</details>")
     maps = {}
     for ma in ages:
         root = roots.get(ma, ROOT)
@@ -119,6 +110,7 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
                   CSS=(ROOT / "style.css").read_text(encoding="utf-8"),
                   STOPS=json.dumps(palettes), AGES=json.dumps(ages), IDS=json.dumps(ids), MAPS=json.dumps(maps),
                   CANDIDATE=json.dumps(bool(roots)), REVIEWS=json.dumps(links), EVENTS=json.dumps(events),
+                  SCENARIOS=json.dumps({row["ma"]: row["scenario"] for row in rows if row.get("scenario")}),
                   TIER=tier, SIZE=size, RECENT=json.dumps(manifest), PERIOD=period,
                   TITLE="Quaternary maps" if recent else "Reconstruction series" if series else
                         "Plate reconstruction" if candidate else "Climate and topography")
@@ -137,7 +129,7 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
             original = candidate.parent / "background" / candidate.name / "review.html"
             if original.is_file():
                 url = quote(Path(os.path.relpath(original, target.parent)).as_posix())
-                link += f' · <a href="{url}" target="_blank" rel="noopener">Before drawdown</a>'
+                link += f' · <a href="{url}" target="_blank" rel="noopener">Same age without drawdown</a>'
         page = re.sub(r"<small>.*?</small>", '<small>Scotese (2016) · PALEOMAP · GPlates · '
                       f'Interpolated elevation and climate{link}</small>', page)
     for name, value in values.items():
