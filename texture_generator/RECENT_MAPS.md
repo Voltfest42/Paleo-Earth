@@ -1,6 +1,6 @@
 # Quaternary topography, temperature and rainfall
 
-Open **Map Type** in the local app and choose **Last 100 ka**, **Last 500 ka** or **Last 5 Ma** on the timeline. Each map selects the nearest available reconstruction. The **Globe** date identifies a different displayed age, with midpoint ties going to the older frame. Text, events and gauges retain the selected age. When **Estimated globe** appears, the map uses younger ice or climate patterns as analogues.
+Open **Map Type** in the local app and choose **Last 100 ka**, **Last 500 ka** or **Last 6 Ma** on the timeline. Each map selects the nearest available reconstruction. The **Globe** date identifies a different displayed age, with midpoint ties going to the older frame. Text, events and gauges retain the selected age. When **Estimated globe** appears within the Quaternary, the map uses younger ice or climate patterns as analogues.
 
 Try 12.5 ka on Last 100 ka. The surface and topography both show 12.5 ka. Temperature and rainfall show 13 ka, with the 13 ka shoreline and continent outlines. At 21 ka every recent view uses the same date. The [numbered glacial event](LGM.md) remains available on Deep time.
 
@@ -10,10 +10,10 @@ Try 12.5 ka on Last 100 ka. The surface and topography both show 12.5 ka. Temper
 | --- | ---: | ---: | ---: | ---: |
 | Last 100 ka | 111 | 77 | 62 | 62 |
 | Last 500 ka | 121 | 121 | 116 | 116 |
-| Last 5 Ma, through 2.58 Ma | 93 | 93 | 93 | 93 |
-| Distinct recent dates | 230 | 196 | 181 | 181 |
+| Last 6 Ma, through 2.58 Ma | 93 | 93 | 93 | 93 |
+| Distinct Quaternary dates | 230 | 196 | 181 | 181 |
 
-The zoom levels share dates. The [manifest](../data/recent-frames.json) stores integer years BP. The map schedules are subsets of the surface schedule so each map can use the existing land mask, continent IDs and outlines. Political borders use the modern reference. Each thematic frame loads one JPEG, with at most one adjacent date prefetched from that map's current zoom level. Deep time skips all recent assets. Last 5 Ma switches to the main 5 Ma frame beyond 2.58 Ma.
+The zoom levels share dates. The [manifest](../data/recent-frames.json) stores integer years BP. The map schedules are subsets of the surface schedule so each map can use the existing land mask, continent IDs and outlines. Political borders use the modern reference. Each thematic frame loads one JPEG, with at most one adjacent date prefetched from that map's current zoom level. Deep time skips all recent assets. Last 6 Ma then uses the separate [Pliocene climate series](PLIOCENE.md) on 5 Ma relief, the 5 Ma reference and the exact Messinian and 6 Ma reconstructions.
 
 ## Sources and interpretation
 

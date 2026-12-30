@@ -5,6 +5,7 @@ import json
 
 import cv2
 import numpy as np
+import paratethys
 from PIL import Image
 
 from frames import BASE_AGES as AGES, FRAMES, frame_id, parse_age
@@ -104,6 +105,7 @@ def elevation(age, *, include_ice=False):
     if not np.isfinite(z).all():
         raise ValueError(f"Invalid elevation at {age} Ma")
     repair(z, age)
+    paratethys.restore(z, age)
     return (z, ice) if include_ice else z
 
 

@@ -98,6 +98,9 @@ assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.fi
 assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.map(y=>y===140000?135000:y)}));
 assert.throws(()=>c.configureRecentFrames({...recent,coarseBP:recent.coarseBP.slice(0,-1)}));
 assert.throws(()=>c.configureRecentFrames({...recent,topographyBP:undefined}));
+for(const bad of [[2580000],[2600001],[2800000,2700000],[5500000]]) {
+  assert.throws(()=>c.configureRecentFrames({...recent,plioceneBP:bad}));
+}
 assert.throws(()=>c.configureRecentFrames({...recent,climateBP:recent.climateBP.filter(y=>y!==21000)}));
 assert.throws(()=>c.configureRecentFrames({...recent,topographyBP:[0,333,...recent.topographyBP.slice(1)]}));
 c.configureRecentFrames(recent);
@@ -127,7 +130,8 @@ for (const [mode,series] of mapSchedules) for (const [step,years] of series) {
       const {frame,next}=c.texturePlan(ma,mode,step,forward);
       assert.equal(frame.year,year);
       assert.equal(frame.estimated,year>120000);
-      assert.equal(next?.year,years[i+(forward?1:-1)]);
+      const entersPliocene=step===10000 && forward && year===2580000 && mode!=='topography';
+      assert.equal(next?.year,entersPliocene ? recent.plioceneBP[0] : years[i+(forward?1:-1)]);
     }
     if (i) {
       const mid=(year+years[i-1])/2;
@@ -139,7 +143,8 @@ for (const [mode,series] of mapSchedules) for (const [step,years] of series) {
   assert.equal(c.texturePlan(.1,mode,step,true).frame.index,'100000bp');
   assert.equal(c.texturePlan(.1,mode,step,true).next?.year,years[years.indexOf(100000)+1]);
   const beyond=(years.at(-1)+1)/1e6;
-  assert.equal(c.texturePlan(beyond,mode,step,true).frame.index,c.getFrameForMa(beyond).index);
+  const first = step===10000 && mode!=='topography' ? recent.plioceneBP[0]+'bp' : c.getFrameForMa(beyond).index;
+  assert.equal(c.texturePlan(beyond,mode,step,true).frame.index,first);
 }
 for (const mode of mapSchedules.keys()) for (const year of recent.yearsBP) {
   const {frame,next}=c.texturePlan(year/1e6,mode,1e6,true);
@@ -150,7 +155,9 @@ for (const mode of mapSchedules.keys()) for (const year of recent.yearsBP) {
 assert.equal(c.texturePlan(.125,'surface',1000,true).frame.year,125000);
 assert.equal(c.texturePlan(.125,'surface',10000,true).frame.year,120000);
 assert.equal(c.texturePlan(.13,'surface',10000,true).frame.year,140000);
-assert.equal(c.texturePlan(2.59,'surface',10000,false).frame.ma,5);
+assert.equal(c.texturePlan(2.59,'surface',10000,false).frame.ma,2.6);
+assert.equal(c.texturePlan(2.59,'surface',10000,false).next.ma,2.58);
+assert.equal(c.texturePlan(2.57,'surface',10000,true).next.ma,2.6);
 for (let y=0;y<=100000;y+=100) {
   const {frame}=c.texturePlan(y/1e6,'surface',100,true);
   assert(Math.abs(frame.year-y)<=1000, 'Gap in the Last 100 ka timeline at '+y);
@@ -159,7 +166,8 @@ assert.equal(c.texturePlan(.0265,'surface',100,true).frame.year,27000);
 assert.equal(c.texturePlan(.033,'surface',100,false).frame.year,34000);
 assert.equal(c.texturePlan(.1,'surface',1e6,false).frame.index,1);
 const count = frames.length;
-const stops = c.TIMELINE_STOPS;
+// Exercise all the files, including snapshots between Deep time key presses.
+const stops = [...new Set([...c.TIMELINE_STOPS,...frames.map(f=>f.ma)])].sort((a,b)=>a-b);
 assert.equal(c.getFrameForMa(.021).index,110);
 assert.equal(c.getFrameForMa(.022).index,1);
 assert.equal(c.adjacentFrame(0,true).ma,.021);
@@ -167,7 +175,35 @@ assert.equal(c.adjacentFrame(5,false).ma,.021);
 assert.equal(c.adjacentFrame(.021,true).ma,5);
 assert.equal(c.adjacentFrame(.021,false).ma,0);
 assert.throws(()=>c.configureFrames(frames.map(f=>f.ma===5.5 ? {...f,exactOnly:'false'} : f)));
-assert.equal(c.texturePlan(5,'surface',10000,true).next,undefined);
+for(const mode of mapSchedules.keys()) {
+  const plan=(age,forward=true)=>c.texturePlan(age,mode,10000,forward);
+  const series = frames.filter(f=>f.ma>=5 && f.ma<=6);
+  for(const [i,frame] of series.entries()){
+    assert.equal(plan(frame.ma).frame,frame);
+    assert.equal(plan(frame.ma).next,series[i+1]);
+    if(i) assert.equal(plan(frame.ma,false).next,series[i-1]);
+  }
+  for(const [age,index] of [[5,2],[5.333,123],[5.333001,124],[5.4,125],[5.44,125],
+      [5.49,115],[5.5,115],[5.51,115],[5.55,126],[5.59,127],[5.6,127],[5.600001,128],[5.99,116],[6,116]]) {
+    assert.equal(plan(age).frame.index,index);
+  }
+  for(let tick=500;tick<=600;tick++){
+    const frame=plan(tick/100).frame;
+    assert.equal(frame.scenario==='messinian',tick>=534 && tick<=560);
+    assert.equal(plan(tick/100,false).frame,frame);
+    if(tick>500) assert(frame.ma>=plan((tick-1)/100).frame.ma);
+  }
+  assert.equal(plan(3.2).frame.ma,mode==='topography'?5:3.2);
+  if(mode==='topography')continue;
+  for(const [i,y] of recent.plioceneBP.entries()){
+    const b=recent.plioceneBP[i+1]??5000000, mid=(y+b)/2;
+    assert.equal(plan(y/1e6).frame.index,y+'bp');
+    assert.equal(plan((mid-1)/1e6).frame.ma,y/1e6);
+    assert.equal(plan(mid/1e6).frame.ma,b/1e6);
+    assert.equal(plan(y/1e6).next.ma,b/1e6);
+    assert.equal(plan(y/1e6,false).next.ma,(recent.plioceneBP[i-1]??2580000)/1e6);
+  }
+}
 assert.equal(c.texturePlan(5,'surface',1e6,true).next.ma,5.5);
 assert.equal(c.texturePlan(6,'surface',1e6,false).next.ma,5.5);
 assert.equal(c.texturePlan(7,'surface',1e6,true,true).next.ma,10);
@@ -500,11 +536,28 @@ slider.setMa(5,1);
 maLabel.click();
 ui.ageAmount.value='5.5 Ma';
 ui.ageForm.submit({preventDefault(){}});
-assert.equal(slider.scaleIndex,0);
+assert.equal(slider.scaleIndex,1);
 assert.equal(slider.currentMa,5.5);
 assert.equal(slider.activeKeyframe.id,'late_neogene');
+assert.equal(period.textContent,'Miocene');
 assert.equal(maLabel.textContent,'5.5 Ma');
 assert(!slider._markers.some(({kf})=>kf.ma===5.5 || kf.ma===6));
+for(const width of [320,850]){
+  input.clientWidth=width;
+  for(const age of [5.33,5.34,5.44,5.49,5.5,5.51,5.56,5.59]){
+    input.value=String(age);
+    input.input();
+    input.change();
+    assert.equal(slider.currentMa,age);
+  }
+}
+slider.setMa(5.5);
+arrow('ArrowRight');
+assert.equal(slider.currentMa,5.49);
+arrow('ArrowLeft');
+arrow('ArrowLeft');
+assert.equal(slider.currentMa,5.51);
+slider.setMa(5.5,0);
 for (const [key,age] of [['ArrowLeft',6],['ArrowRight',5.5],['ArrowRight',5],['ArrowLeft',5.5]]) {
   arrow(key);
   assert.equal(slider.currentMa,age);
@@ -556,6 +609,11 @@ for (const [ma,values] of Object.entries(climate)) {
 for (const scale of SCALES.slice(1)) {
   for (const ma of timeWindow(scale).stops) {
     const {values,estimated} = lookup(ma);
+    if(ma>5 && ma<6) {
+      assert.equal(values,undefined);
+      assert.equal(estimated,false);
+      continue;
+    }
     assert.equal(estimated,!Object.hasOwn(climate,String(ma)));
     assert(values.o2Percent>20 && values.o2Percent<23, 'O2 at '+ma);
     assert(values.co2Ppm>150 && values.co2Ppm<=420, 'CO2 at '+ma);
@@ -583,11 +641,12 @@ assert.equal(ui.timeScale.children.length,4);
 assert.equal(ui.geologicTimeBar.children.length,12);
 slider.setMa(127);
 ui.timelineIn.click();
-assert.equal(slider.currentMa,5);
+assert.equal(slider.currentMa,6);
 assert.equal(ui.timelineOverview.hidden,false);
-assert.equal(ui.geologicTimeBar.children.length,3);
-assert.equal(input.max,'5');
-assert.equal(ui.sliderAxis.children[0].textContent,'5 Ma');
+assert.equal(ui.geologicTimeBar.children.length,4);
+assert.equal(input.max,'6');
+assert.equal(ui.sliderAxis.children[0].textContent,'6 Ma');
+assert.equal(ui.sliderAxis.children.length,7);
 ui.timelineIn.click();
 assert.equal(slider.currentMa,.5);
 assert.equal(period.textContent,'Middle Pleistocene');
@@ -646,9 +705,9 @@ ui.timelineIn.click();
 assert(!slider._isPlaying);
 for (const [i, scale] of SCALES.entries()) {
   const w=timeWindow(scale);
-  // The 5 Ma view also retains the off-grid 21 ka event between 20 and 30 ka.
+  // The 6 Ma view also retains the off-grid 21 ka event between 20 and 30 ka.
   const extra = recent.yearsBP.filter(y => y%100 !== 0).length;
-  assert.equal(w.grid.length,[541,502,501,1001+extra][i]);
+  assert.equal(w.grid.length,[541,602,501,1001+extra][i]);
   for (const y of schedules.get(scale.stepYears) ?? []) assert(w.grid.includes(y/1e6));
   assert.equal(w.holds.length,0);
   assert(w.stops.includes(.021));
@@ -777,23 +836,46 @@ await globe.setMapMode('surface');
 assert.equal(globe.displayedMa,2.58);
 slider.setMa(2.59,1);
 await flush();
+assert.equal(globe.displayedMa,2.6);
+assert(sources.textContent.includes('Estimated globe · 2.6 Ma'));
+assert(sources.title.includes('5 Ma geography'));
+await globe.setMapMode('temperature');
+await flush();
+assert(parts['.map-scales'].children[0].textContent.includes('Pliocene'));
+await globe.setMapMode('topography');
 assert.equal(globe.displayedMa,5);
-assert(!sources.textContent.includes('Estimated'));
+assert(sources.textContent.includes('Globe · 5 Ma'));
+await globe.setMapMode('surface');
+assert.equal(globe.displayedMa,2.6);
 slider.setMa(1,1);
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'220 ppm');
 slider.setMa(5.001,0);
 assert(sources.textContent.includes('No gauge data'));
 for (const key of gaugeKeys) assert.equal(gauges._gauges[key].valueEl.textContent,'—');
-slider.setMa(5.5);
+slider.setMa(5.49,1);
+await flush();
+assert.equal(globe.displayedFrame.index,115);
+assert(sources.textContent.includes('Messinian lowstand · 5.5 Ma'));
+slider.setMa(5.5,1);
 await flush();
 assert.equal(globe.displayedFrame.index,115);
 assert.equal(chat.age,5.5);
 assert.equal(sources.textContent,'Messinian lowstand  /  No gauge data');
 for (const key of gaugeKeys) assert.equal(gauges._gauges[key].valueEl.textContent,'—');
-slider.setMa(6);
+slider.setMa(5.51,1);
+await flush();
+assert.equal(globe.displayedFrame.index,115);
+for(const [age,shown] of [[5.59,5.59],[5.44,5.44],[5.34,5.34],[5.33,5.33]]){
+  slider.setMa(age,1);
+  await flush();
+  assert.equal(globe.displayedMa,shown);
+  assert.equal(chat.age,age);
+  assert.equal(sources.textContent.includes('Messinian'),age>5.33);
+}
+slider.setMa(6,1);
 await flush();
 assert.equal(globe.displayedFrame.index,116);
-assert.equal(sources.textContent,'');
+assert.equal(sources.textContent,'Estimated globe · 6 Ma');
 assert.equal(gauges._gauges.co2.target,climate[6].co2Ppm);
 slider.setMa(.045,3);
 await flush();
@@ -898,6 +980,36 @@ await globe.setMa(.006,'direct',100);
 assert.equal(globe.displayedMa,.006);
 assert.equal(warnings.length,3);
 
+// A late lowstand must not replace the ordinary map after dragging through.
+// Reverse and release on 5.5 to reuse that load, then leave on the other side.
+await globe.setMa(3.2,'direct',10000);
+await globe.reloadTextures();
+await flush();
+defer=true;
+const arriving=globe.setMa(5.5,'drag',10000);
+assert(pending.length>=3);
+defer=false;
+await globe.setMa(5.8,'settle',10000);
+assert.equal(globe.displayedFrame.index,128);
+for (const resolve of pending.splice(0)) resolve();
+await arriving;
+assert.equal(globe.displayedFrame.index,128);
+await globe.setMa(5.5,'drag',10000);
+await globe.setMa(5.5,'settle',10000);
+assert.equal(globe.displayedFrame.index,115);
+await globe.setMa(5.49,'play',10000,-1);
+assert.equal(globe.displayedFrame.index,115);
+for(const a of [5.44,5.34,5.33,5.34,5.59,5.8,6,5.8,5.59,5.56,5.5,5.44,5.34,5.33,5.16,5]){
+  await globe.setMa(a,'play',10000,Math.sign(a-globe.displayedMa));
+  assert.equal(globe.displayedMa,a);
+  assert.equal(globe._idIndex,globe.displayedFrame.index);
+}
+for (const age of [4.5,3.8,3.31,2.6,2.58,2.6]) {
+  await globe.setMa(age,'play',10000,Math.sign(age-globe.displayedMa));
+  assert.equal(globe.displayedMa,age);
+  assert.equal(globe._idIndex,age===2.58?'2580000bp':2);
+}
+
 // Walk each schedule with an empty recent cache, including lookahead.
 // Check the selected file against the deployed folder and suffix, independent
 // of the path builder used by the app.
@@ -926,8 +1038,27 @@ for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
       assert.equal(u.bordersMap.value.url,c.bordersPath(1,0));
       assert(globe._cache._map.size<=c.TEXTURE_CACHE_SIZE);
     }
-    assert.deepEqual(diffuseAges(),years);
-    assert.equal(recentLoads().length,(mode==='surface'?5:3)*years.length);
+    if(step===10000 && mode!=='topography'){
+      for (const year of recent.plioceneBP) {
+        await globe.setMa(year/1e6,'play',step,1);
+        assert.equal(globe.displayedMa,year/1e6);
+        assert.equal(mat.map.url,`textures/${mode}/recent/${q}/earth_diffuse_${s}k_${year}bp.jpg`);
+        if(mode==='surface'){
+          assert.equal(mat.normalMap.url,c.normalPath(year+'bp'));
+          assert.equal(mat.roughnessMap.url,c.roughnessPath(year+'bp'));
+        }
+        const u=globe._customUniforms;
+        assert.equal(u.continentOutlineMap.value.url,c.continentOutlinePath(2,5));
+        assert.equal(u.continentIdMap.value.url,c.continentIdPath(2,5));
+        assert.equal(u.bordersMap.value.url,c.bordersPath(2,5));
+      }
+      assert.deepEqual(diffuseAges(),[...years,...recent.plioceneBP]);
+      assert.equal(recentLoads().length,(mode==='surface'?5:3)*years.length+
+        (mode==='surface'?3:1)*recent.plioceneBP.length);
+    }else{
+      assert.deepEqual(diffuseAges(),years);
+      assert.equal(recentLoads().length,(mode==='surface'?5:3)*years.length);
+    }
   }
 }
 assert.equal(warnings.length,3);

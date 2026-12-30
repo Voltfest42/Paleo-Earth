@@ -120,7 +120,7 @@ export class Slider {
     overview.style.setProperty('--extent', (range.span / SCALES[0].max * 100) + '%');
     byId('timeStep').textContent = 'Step · ' + stepLabel(range.stepYears);
     const axis = byId('sliderAxis');
-    const ticks = index === 0 ? 2 : 5;
+    const ticks = index === 0 ? 2 : index === 1 ? range.span : 5;
     axis.replaceChildren();
     for (let i = 0; i <= ticks; i++) {
       const tick = document.createElement('span');
@@ -198,6 +198,7 @@ export class Slider {
     });
     input.addEventListener('input', () => {
       this.pause();
+      // Several ticks now show the lowstand. A wider snap would hide nearby stages.
       const ma = nearestStop(Number(input.value), this._range);
       this._setSliderValue(ma, 'drag');
       clearTimeout(this._debounceTimer);

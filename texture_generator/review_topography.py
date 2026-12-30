@@ -47,10 +47,15 @@ def candidate_schedule(folders, references=()):
     return sorted(ages), [rows[a] for a in sorted(rows)], roots, events
 
 
-def build(target, initial=0, *, candidate=None, series=(), references=(), recent=False):
+def build(target, initial=0, *, candidate=None, series=(), references=(), recent=False, pliocene=False):
     ages, rows, roots = SAMPLES, list(FRAMES.values()), {}
     links, events = {}, {}
     manifest = None
+    if pliocene:
+        from recent_schedule import MANIFEST, pliocene_years
+        manifest = json.loads(MANIFEST.read_bytes())
+        ages = [2.58, *(year / 1e6 for year in pliocene_years()), 5, 5.5, 6]
+        initial = 3.2 if 3.2 in ages else ages[1]
     if recent:
         from recent_schedule import MANIFEST, map_years
         if candidate or series or references or any(set(RECENT_BP) - set(v) for v in map_years().values()):
@@ -71,9 +76,10 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
                 links[age] = quote(Path(os.path.relpath(path, target.parent)).as_posix())
     tier, size = ("high", 4) if candidate else ("medium", 2)
     ids = {row["ma"]: row["index"] for row in rows if row["ma"] in ages}
-    period = "recent" if recent else "deep_time"
     if recent:
         ids = {year / 1e6: f"{year:05d}bp" for year in RECENT_BP}
+    if pliocene:
+        ids.update({age: f"{round(age*1e6)}bp" for age in ages if age < 5})
     imports, license_text = review.renderer(rows)
     app = (ROOT / "js/app.js").read_text(encoding="utf-8")
     key_js = app[app.index("function initViewMenus("):app.index("function initFullscreen(")]
@@ -89,31 +95,42 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
     for ma in ages:
         root = roots.get(ma, ROOT)
         suffix = ids[ma]
+        period = "recent" if str(suffix).endswith("bp") else "deep_time"
+        terrain = FRAMES[5]["index"] if pliocene and 2.58 < ma < 5 else suffix
         def image(name, mime):
             source = candidate_path(root, name) if ma in roots else name
             return review.url((root / source).read_bytes(), mime)
 
         for mode in ("surface", "topography", "temperature", "rainfall"):
+            if mode == "topography" and terrain != suffix:
+                continue  # The 5 Ma reference already supplies this file.
             for channel in ("diffuse", "normal", "roughness"):
                 if mode != "surface" and channel != "diffuse":
                     continue
                 k = size//2 if channel == "roughness" else size
                 name = f"textures/{mode}/{period}/{tier}/earth_{channel}_{k}k_{suffix}.jpg"
                 maps[name] = image(name, "image/jpeg")
-        if roots:
-            for name in (f"textures/borders/{tier}/earth_borders_{size}k_{suffix}.png",
-                         f"textures/continents_color_id/deep_time/medium/earth_continent_id_2k_{suffix}.png",
-                         f"textures/continents_outlines/deep_time/medium/earth_continent_outline_2k_{suffix}.png"):
+        if roots or (pliocene and terrain == suffix):
+            border = FRAMES[0]["index"] if period == "recent" else suffix
+            for name in (f"textures/borders/{tier}/earth_borders_{size}k_{border}.png",
+                         f"textures/continents_color_id/{period}/medium/earth_continent_id_2k_{suffix}.png",
+                         f"textures/continents_outlines/{period}/medium/earth_continent_outline_2k_{suffix}.png"):
                 maps[name] = image(name, "image/png")
     page = (HERE / "topography.template.html").read_text(encoding="utf-8")
     values = dict(INITIAL=json.dumps(initial), IMPORTS=imports, LICENSE=license_text, BUTTON=button, KEY=key, KEY_JS=key_js,
                   CSS=(ROOT / "style.css").read_text(encoding="utf-8"),
                   STOPS=json.dumps(palettes), AGES=json.dumps(ages), IDS=json.dumps(ids), MAPS=json.dumps(maps),
                   CANDIDATE=json.dumps(bool(roots)), REVIEWS=json.dumps(links), EVENTS=json.dumps(events),
+                  PLIOCENE=json.dumps(pliocene),
                   SCENARIOS=json.dumps({row["ma"]: row["scenario"] for row in rows if row.get("scenario")}),
-                  TIER=tier, SIZE=size, RECENT=json.dumps(manifest), PERIOD=period,
-                  TITLE="Quaternary maps" if recent else "Reconstruction series" if series else
+                  TIER=tier, SIZE=size, RECENT=json.dumps(manifest),
+                  TITLE="Pliocene surfaces" if pliocene else "Quaternary maps" if recent else "Reconstruction series" if series else
                         "Plate reconstruction" if candidate else "Climate and topography")
+    if pliocene:
+        page = re.sub(r"<small>.*?</small>", '<small>PALEOMAP · <a href="https://doi.org/10.1111/geb.13683">'
+                      'Barreto et al. (2023)</a> · Adapted <a href="https://zenodo.org/records/21327244">'
+                      'PALEO-PGEM-Series</a> · <a href="https://creativecommons.org/licenses/by/4.0/">'
+                      'CC BY 4.0</a> · 5 Ma terrain for Pliocene estimates</small>', page)
     if recent:
         page = page.replace("<small>Scotese", "<small>ETOPO 2022 &middot; Toronto ice &middot; "
                             "Beyer et al. &middot; Scotese")
@@ -124,8 +141,9 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
                 (target.parent.parent / "validation/index.html").exists() else '')
         if initial in events:
             event = events[initial]
-            link += (f' · <a href="https://doi.org/{event["doi"]}" target="_blank" rel="noopener">'
-                     f'Model {event["model"]} at {event["model_ma"]} Ma</a>')
+            caption = (f'Model {event["model"]} at {event["model_ma"]} Ma'
+                       if "model_ma" in event else "Illustrative water level · model context")
+            link += f' · <a href="https://doi.org/{event["doi"]}" target="_blank" rel="noopener">{caption}</a>'
             original = candidate.parent / "background" / candidate.name / "review.html"
             if original.is_file():
                 url = quote(Path(os.path.relpath(original, target.parent)).as_posix())
@@ -144,6 +162,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--recent", action="store_true", help="Compare 14 Quaternary dates at 2K")
+    mode.add_argument("--pliocene", action="store_true", help="Compare the 2.58–6 Ma sequence at 2K")
     mode.add_argument("--candidate", type=Path, help="Local reconstruction folder to compare at 4K")
     mode.add_argument("--series", type=parse_age, nargs="+", help="Compare candidate ages in one 2K viewer")
     parser.add_argument("--references", type=parse_age, nargs="+", default=[],
@@ -151,7 +170,9 @@ if __name__ == "__main__":
     parser.add_argument("--initial", type=float, help="Initial sample in Ma")
     args = parser.parse_args()
     default = (args.candidate if args.candidate else HERE / "output/maps") / "review.html"
-    if args.series:
+    if args.pliocene:
+        build(args.out or HERE / "output/pliocene/review.html", pliocene=True)
+    elif args.series:
         from build_reconstruction import OUTPUT, name
         build(args.out or OUTPUT / "index.html", series=[OUTPUT / name(a) for a in args.series],
               references=args.references)

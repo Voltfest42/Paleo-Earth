@@ -171,12 +171,20 @@ def install_scheduled(age):
         raise ValueError("Only scheduled GPlates ages can be installed")
     directory = OUTPUT / name(age)
     record = json.loads((directory / "bake.json").read_text())
-    scenario = messinian.SCENARIO if age == messinian.AGE else None
+    scenario = messinian.STAGES.get(age)
     expected = "messinian" if scenario else None
     if (record["source"] != row["source"] or record["ma"] != age or record["index"] != row["index"]
             or tuple(record["anchors"]) != bracket(age) or record["sea_level_offset_m"] != 0
             or row.get("scenario") != expected or record.get("event") != scenario):
         raise ValueError(f"Unexpected reconstruction or scenario at {age} Ma")
+    if 5 < age <= 6:
+        # A previous bake at the same ID may predate the Caspian correction.
+        with np.load(directory / "geography.npz") as grids:
+            bed = grids["elevation"]
+            region = bed[round(42*NATIVE/360):round(53*NATIVE/360),
+                         round(227*NATIVE/360):round(234*NATIVE/360)]
+            if (region <= 0).mean() < .4:
+                raise ValueError(f"Missing Caspian basin at {age} Ma. Rebuild the candidate.")
     hashes = verify(directory, row["index"])
     if hashes != record["output_sha256"]:
         raise ValueError(f"Candidate textures changed after baking at {age} Ma")
@@ -189,12 +197,29 @@ def install_scheduled(age):
     print(f"{age} Ma: verified {len(hashes)} textures, installed {changed} locally")
 
 
+def preserve_shelves(z, left, right, fraction):
+    """Keep flat water at the 5 Ma datum until the interpolated shore reaches it."""
+    # A zero-height shelf blended with ANY positive height immediately dries.
+    # On these cells use distances to the two transported coasts instead.
+    # Pad the date line to avoid treating the map edge as a shoreline.
+    def distance(mask):
+        extended = cv2.copyMakeBorder(mask.astype(np.uint8), 0, 0, 180, 180, cv2.BORDER_WRAP)
+        return cv2.distanceTransform(extended, cv2.DIST_L2, 5)[:, 180:-180] - .5
+
+    flat = (left == 0) & (right > 0)
+    remaining = distance(left <= 0) * (1-fraction) > distance(right > 0) * fraction
+    # Keep the reviewed Mediterranean relief and its narrow divides intact.
+    scale = z.shape[1]/360
+    flat[round(43*scale):round(61*scale), round(172*scale):round(218*scale)] = False
+    z[flat & remaining] = 0
+
+
 def build(age, sea_level=0., *, index=None, background_only=False):
     if not 0 < age < 540 or not np.isfinite(sea_level):
         raise ValueError("Use an intermediate age and a finite sea-level offset")
     if int(age) == age:
         age = int(age)
-    lowstand = age == messinian.AGE and not background_only
+    lowstand = None if background_only else messinian.STAGES.get(age)
     if lowstand and sea_level != 0:
         raise ValueError("The Messinian lowstand uses a fixed ocean datum. Use --background-only for other offsets.")
     directory = (OUTPUT / "background" if background_only else OUTPUT) / name(age)
@@ -212,10 +237,12 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     r = r.fit(a, b)
     left, right = warp(a, r.offsets[0]), warp(b, r.offsets[1])
     z = r.mix(left, right) - np.float32(sea_level)
+    if 5 < age <= 6 and not sea_level:
+        preserve_shelves(z, left, right, r.fraction)
     extra = {}
     if lowstand:
         messinian.close_gateway(z)
-        extra["water_level"] = messinian.water_level(z)
+        extra["water_level"] = messinian.water_level(z, lowstand)
     fields = r.fields()
     margin = glaciation(r)
     parts = model.reconstruct(age, BORDERS)
@@ -233,7 +260,7 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     topography.repair(dem, age)
     # Re-evaluate connectivity after resampling. Interpolating a discontinuous
     # water level would create phantom shorelines beside the old coast.
-    level = messinian.water_level(dem) if lowstand else None
+    level = messinian.water_level(dem, lowstand) if lowstand else None
     land = (dem > (level if lowstand else 0)).astype(np.uint8)*255
     if lowstand:
         stats["exposed_basin_fraction"] = area_fraction(land > 0, level < 0)
@@ -270,7 +297,7 @@ def build(age, sea_level=0., *, index=None, background_only=False):
                     sea_level_offset_m=sea_level, settings=settings, coverage=stats,
                     **model.provenance(), input_sha256=sources, output_sha256=hashes)
     if lowstand:
-        metadata["event"] = messinian.SCENARIO
+        metadata["event"] = lowstand
     record.write_text(json.dumps(metadata, indent=2)+"\n")
     print(f"Verified {len(hashes)} candidate textures at {directory / 'textures'}", flush=True)
     return directory

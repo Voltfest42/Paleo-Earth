@@ -14,6 +14,7 @@ const imports = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/
 const moduleText = html.match(/<script type="module">(.*?)<\/script>/s)[1];
 const data = name => JSON.parse(moduleText.match(new RegExp('const '+name+' = (.*);\\r?\\n'))[1]);
 const ages = data('ages');
+const pliocene = moduleText.includes('const pliocene = true;');
 const events = moduleText.includes('const events = ') ? data('events') : {};
 const links = series ? data('reviews') : {};
 const candidates = series ? Object.entries(links) : [[data('initial'),'review.html']];
@@ -40,11 +41,14 @@ for (const [ma,link] of candidates) {
 }
 assert.equal(ages.length,new Set(ages).size);
 assert(ages.every((age,i)=> i===0 || age > ages[i-1]));
-assert.equal(ages.filter(age=>!references.has(age)).length,candidates.length);
+if (pliocene) {
+  const {plioceneBP} = JSON.parse(fs.readFileSync(new URL('../data/recent-frames.json',import.meta.url)));
+  assert.deepEqual(ages,[2.58,...plioceneBP.map(y=>y/1e6),5,5.5,6]);
+} else assert.equal(ages.filter(age=>!references.has(age)).length,candidates.length);
 const source = name => Buffer.from(imports[name].split(',')[1], 'base64').toString('utf8');
 const names = new Map();
 const maps = JSON.parse(moduleText.match(/const maps = (.*);\r?\n/)[1]);
-assert.equal(Object.keys(maps).length,9*ages.length);
+assert.equal(Object.keys(maps).length,pliocene ? 4*9+(ages.length-4)*5 : 9*ages.length);
 for (const [file,url] of Object.entries(maps)) {
   const bytes = Buffer.from(url.split(',')[1], 'base64');
   const hash = createHash('sha256').update(bytes).digest('hex');
@@ -52,7 +56,7 @@ for (const [file,url] of Object.entries(maps)) {
   const continent = file.startsWith('textures/continents_');
   const segment = continent ? '/deep_time/medium/' : '/deep_time/';
   const oldFile = file.replace(segment, '/');
-  const installed = file.startsWith('textures/borders/') ? file :
+  const installed = pliocene || file.startsWith('textures/borders/') ? file :
     oldFile.replace(/^(textures\/[^/]+)\//, '$1'+segment);
   const expected = hashes[file] ?? hashes[oldFile] ??
     createHash('sha256').update(fs.readFileSync(new URL('../'+installed,import.meta.url))).digest('hex');
@@ -115,7 +119,7 @@ assert.equal(globe._displayedMa,data('initial'));
 get('borders').onclick();
 get('continents').onclick();
 const settle = () => new Promise(resolve=>setImmediate(resolve));
-if(series){
+if(series && !pliocene){
   const selected = ages.filter(a => links[a]);
   assert.equal(get('referenceToggle').hidden,false);
   for (const age of selected) {
@@ -133,6 +137,10 @@ if(series){
   assert.equal(get('reviewLink').hidden,true);
 }
 for(const age of ages){
+  if (pliocene) {
+    radios[0].change();
+    await settle();
+  }
   get('ages').value=String(age);
   get('ages').onchange();
   await settle();
@@ -141,6 +149,8 @@ for(const age of ages){
     radio.change();
     await settle();
     assert.equal(globe._displayedMode,radio.value);
+    const shared = pliocene && age > 2.58 && age < 5 && radio.value==='topography';
+    assert.equal(globe._displayedMa,shared ? 5 : age);
     if (Object.keys(events).length) {
       const basin = legacyKey ? !get('basinKey').hidden :
         scales.children.some(el=>el.textContent==='Exposed basin floor') && !get('mapLegend').hidden;

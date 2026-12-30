@@ -9,7 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "texture_generator"))
 from frames import FRAMES
-from recent_schedule import map_years, recent_years
+from recent_schedule import map_years, recent_years, pliocene_years
 
 CONTINENTS = ("textures/continents_color_id", "textures/continents_outlines")
 SURFACE = "textures/surface"
@@ -54,11 +54,20 @@ def diffuse_files(folder, frame):
         yield f"{folder}/{tier}/earth_diffuse_{size}k_{frame}.jpg", ("JPEG", "RGB", size * 1024)
 
 
+def pliocene_files(year):
+    key = f"{year}bp"
+    yield from surface_files(RECENT, key)
+    for mode in ("temperature", "rainfall"):
+        yield from diffuse_files(f"textures/{mode}/recent", key)
+
+
 def texture_layout(frames=None):
     """Map each site-relative key to (format, pixel mode, width)."""
     rows = FRAMES.values() if frames is None else tuple(frames)
     files = {}
     if frames is None:
+        for year in pliocene_years():
+            files.update(pliocene_files(year))
         for year in recent_years():
             files.update(surface_files(RECENT, f"{year:05d}bp"))
             files.update(continent_files(f"{year:05d}bp", "recent"))

@@ -10,7 +10,10 @@ from frames import AGES, BASE_AGES, FRAMES, frame_id, parse_age, schedule
 
 class IrregularTests(TestCase):
     def test_schedule(self):
-        self.assertEqual(AGES[:6], (0, .021, 5, 5.5, 6, 10))
+        self.assertEqual(tuple(a for a in AGES if not FRAMES[a].get("detailOnly"))[:6],
+                         (0, .021, 5, 5.5, 6, 10))
+        self.assertEqual(tuple(a for a in AGES if FRAMES[a].get("detailOnly")),
+                         (5.16, 5.33, 5.34, 5.44, 5.56, 5.59, 5.8))
         self.assertEqual(BASE_AGES, (0, .021, *range(5, 541, 5)))
         for age in (.021, 5.5, 6):
             self.assertTrue(FRAMES[age]["exactOnly"])

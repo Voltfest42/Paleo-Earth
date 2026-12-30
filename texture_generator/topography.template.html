@@ -49,6 +49,7 @@ footer a { color:#a3eadf }
 <footer>
   <button data-pos="24,-38,3.35">Atlantic</button>
   <button data-pos="37,15,1.64">Mediterranean</button>
+  <button data-pos="43,50,1.55">Caspian</button>
   <button data-pos="60,-94,2.3">North America</button>
   <button data-pos="62,8,2.2">Northern Europe</button>
   <button data-pos="65,-170,2.1">Beringia</button>
@@ -62,6 +63,7 @@ footer a { color:#a3eadf }
 const maps = __MAPS__;
 const ages = __AGES__;
 const recent = __RECENT__;
+const pliocene = __PLIOCENE__;
 const stepYears = age => !recent ? 1e6 : age <= .1 ? 100 : age <= .5 ? 1000 : 10000;
 const initial = __INITIAL__;
 const candidate = __CANDIDATE__;
@@ -75,7 +77,9 @@ __KEY_JS__
 const el = id => document.getElementById(id);
 const menu = el('ages'), view = el('view'), flat = el('flat');
 let comparison = 'temperature';
-const ageLabel = age => recent ?
+const ageLabel = age => pliocene ?
+  age + ' Ma' + (age === 5.5 ? ' · Messinian lowstand' : age < 5 ? ' · Estimated' : '') :
+  recent ?
   (age === 0 ? 'Today' : (age < 1 ? Math.round(age*1000) + ' ka' : age + ' Ma') +
     (age === .021 ? ' \u00b7 Last Glacial Maximum' : age > .12 ? ' \u00b7 Estimated' : '')) :
   events[age] ? age + ' Ma · ' + events[age].name :
@@ -92,6 +96,7 @@ function populate(age) {
 el('referenceToggle').hidden = !series;
 populate(initial);
 let globe, webgl = false, mode = 'surface';
+const reliefAge = age => pliocene && mode === 'topography' && age > 2.58 && age < 5 ? 5 : age;
 function point(lat,lon,distance){
   lat *= Math.PI/180; lon *= Math.PI/180;
   globe._camera.position.set(Math.cos(lat)*Math.cos(lon),Math.sin(lat),-Math.cos(lat)*Math.sin(lon)).multiplyScalar(distance);
@@ -103,12 +108,14 @@ function redraw(){
   if (reviews[age]) el('reviewLink').href = reviews[age];
   const isFlat = view.value === 'Flat map';
   flat.hidden = !isFlat;
-  if (isFlat) flat.src = maps[`textures/${mode}/__PERIOD__/__TIER__/earth_diffuse___SIZE__k_${frameIds.get(age)}.jpg`];
-  el('borders').hidden = el('continents').hidden = !candidate || isFlat;
+  const suffix = frameIds.get(reliefAge(age));
+  const period = String(suffix).endsWith('bp') ? 'recent' : 'deep_time';
+  if (isFlat) flat.src = maps[`textures/${mode}/${period}/__TIER__/earth_diffuse___SIZE__k_${suffix}.jpg`];
+  el('borders').hidden = el('continents').hidden = (!candidate && !pliocene) || isFlat;
   for (const b of document.querySelectorAll('footer button')) b.hidden = isFlat;
   document.querySelector('footer span').textContent = isFlat ? 'Space to compare · Arrow keys to change age' :
     'Drag to rotate · Scroll to zoom · Space to compare';
-  el('viewStatus').textContent = mode[0].toUpperCase()+mode.slice(1)+'  ·  '+ageLabel(age)+'  ·  __SIZE__K';
+  el('viewStatus').textContent = mode[0].toUpperCase()+mode.slice(1)+'  ·  '+ageLabel(reliefAge(age))+'  ·  __SIZE__K';
 }
 try {
   const [{Globe}, config] = await Promise.all([import('review-globe'), import('review-config')]);
@@ -116,8 +123,10 @@ try {
   if (recent) config.configureRecentFrames(recent);
   globe = new Globe(el('scene'));
   globe._controls.autoRotateSpeed = 0;
-  if (initial === .021) point(50,-49,3.35);
-  else if (initial === 5.5) point(37,15,1.64);
+  if (pliocene) point(52,-95,2.52);
+  else if (initial === .021) point(50,-49,3.35);
+  else if (initial === 5.5 && !series) point(37,15,1.64);
+  else if (initial > 5 && initial <= 6) point(39,23,1.86);
   else point(24,-38,3.35);
   // Only the selected ages are bundled.
   globe._cache.preload = () => {};
@@ -132,8 +141,10 @@ try {
   console.warn('Using flat maps',error);
   view.value = 'Flat map';
   view.disabled = true;
-  globe = {mapMode:'surface', recentFrame:!!recent,
-           get displayedFrame(){return {scenario:scenarios[menu.value]}},
+  globe = {mapMode:'surface',
+           get recentFrame(){return !!recent && Number(menu.value) <= 2.58},
+           get displayedFrame(){const age=Number(menu.value);return {scenario:scenarios[age],
+             terrainMa:pliocene && age > 2.58 && age < 5 && this.mapMode !== 'topography' ? 5 : null}},
            get estimatedFrame(){return !!recent && Number(menu.value) > .12},
            setMapMode(next){this.mapMode=next; this.onMapChange(next,next)}};
 }
@@ -146,7 +157,7 @@ globe.onMapChange = (next, displayed, failed) => {
   mode = displayed;
   redraw();
 };
-if (recent || (initial === 0 && !candidate)) globe.setMapMode(recent ? 'topography' : comparison);
+if (!pliocene && (recent || (initial === 0 && !candidate))) globe.setMapMode(recent ? 'topography' : comparison);
 if (webgl) await globe.setMa(initial,'direct',stepYears(initial));
 redraw();
 function changeAge(){

@@ -43,6 +43,7 @@ export let TEXTURE_FRAMES = [];
 export let TIMELINE_STOPS = [];
 export let SCRUB_STOPS = [];
 let background = [];
+let messinianFrames = [];
 let exactFrames = new Map();
 
 export function configureFrames(rows) {
@@ -51,6 +52,7 @@ export function configureFrames(rows) {
     if (!Number.isInteger(row.index) || row.index <= 0 || ids.has(row.index) ||
         !Number.isFinite(row.ma) || (i && rows[i - 1].ma >= row.ma) ||
         (row.exactOnly !== undefined && typeof row.exactOnly !== 'boolean') ||
+        (row.detailOnly != null && (row.detailOnly !== true || !row.exactOnly || row.ma <= 5 || row.ma >= 6)) ||
         (row.holdMs != null && (!Number.isFinite(row.holdMs) || row.holdMs < 0))) {
       throw new Error('Invalid or unsorted texture frame at position ' + i);
     }
@@ -62,9 +64,10 @@ export function configureFrames(rows) {
   TEXTURE_FRAMES = rows;
   // Map selection is independent of the optional link to an educational event.
   background = rows.filter(row => !row.exactOnly);
+  messinianFrames = rows.filter(row => row.ma >= 5 && row.ma <= 6);
   exactFrames = new Map(rows.filter(row => row.exactOnly).map(row => [row.ma, row]));
   const integers = Array.from({length: MAX_MA - MIN_MA + 1}, (_, i) => MIN_MA + i);
-  TIMELINE_STOPS = [...new Set([...integers, ...rows.map(row => row.ma)])].sort((a, b) => a - b);
+  TIMELINE_STOPS = [...new Set([...integers, ...rows.filter(row => !row.detailOnly).map(row => row.ma)])].sort((a, b) => a - b);
   // Exact fractional stops remain accessible by age entry and keyboard.
   SCRUB_STOPS = TIMELINE_STOPS.filter(ma => Number.isInteger(ma) || !exactFrames.has(ma));
 }
@@ -183,8 +186,11 @@ export function getFrameForMa(ma) {
 }
 
 export function adjacentFrame(ma, forward) {
-  const pos = TEXTURE_FRAMES.findIndex(frame => frame.ma === ma);
-  return pos < 0 ? undefined : TEXTURE_FRAMES[pos + (forward ? 1 : -1)];
+  const step = forward ? 1 : -1;
+  let pos = TEXTURE_FRAMES.findIndex(frame => frame.ma === ma);
+  if (pos < 0) return;
+  do { pos += step; } while (TEXTURE_FRAMES[pos]?.detailOnly);
+  return TEXTURE_FRAMES[pos];
 }
 
 // At 7 Ma the globe is back on the 5 Ma map. Follow the selected age
@@ -205,7 +211,12 @@ function nextPlaybackFrame(ma, forward) {
 // Each map samples a subset of the same dated geography. The selected age,
 // event stops and gauge readings stay independent of the sampling rate.
 const recentSchedules = new Map();
-export function configureRecentFrames({yearsBP, coarseBP, topographyBP, climateBP}) {
+let pliocene = [];
+export function configureRecentFrames({yearsBP, coarseBP, topographyBP, climateBP, plioceneBP = []}) {
+  if (!Array.isArray(plioceneBP) || plioceneBP.some((y, i) => !Number.isInteger(y) ||
+      y % 10000 || y <= 2580000 || y >= 5000000 || (i && y <= plioceneBP[i-1]))) {
+    throw new Error('Invalid Pliocene surface dates');
+  }
   for (const dates of [yearsBP, coarseBP, topographyBP, climateBP]) {
     if (!Array.isArray(dates) || dates[0] !== 0 || dates.at(-1) !== 2580000 ||
         dates.some((y, i) => !Number.isInteger(y) || (i && y <= dates[i-1]))) {
@@ -239,6 +250,9 @@ export function configureRecentFrames({yearsBP, coarseBP, topographyBP, climateB
     ]);
   }
   const terrain = schedule(topographyBP), climate = schedule(climateBP);
+  pliocene = plioceneBP.map(year => ({
+    year, ma: year / 1e6, index: year + 'bp', terrainMa: 5
+  }));
   recentSchedules.set('surface', schedule(yearsBP));
   recentSchedules.set('topography', terrain);
   recentSchedules.set('temperature', climate);
@@ -249,20 +263,55 @@ export function recentSurfaceAges(stepYears) {
   return recentSchedules.get('surface')?.get(stepYears)?.map(frame => frame.ma) ?? [];
 }
 
+// The rapidly changing Mediterranean needs two hard boundaries. Ordinary
+// midpoint selection would start the drawdown too early and smear the flood.
+function messinianPlan(ma, forward, younger) {
+  const year = Math.round(ma * 1e6);
+  let i = 0;
+  while (i + 1 < messinianFrames.length) {
+    const a = messinianFrames[i], b = messinianFrames[i+1];
+    if (b.scenario === 'messinian' && a.scenario !== 'messinian') {
+      if (year <= 5333000) break;
+    } else if (a.scenario === 'messinian' && b.scenario !== 'messinian') {
+      if (year <= 5600000) break;
+    } else if (year < Math.round((a.ma + b.ma) * 500000)) break;
+    i++;
+  }
+  return {frame: messinianFrames[i], next: forward ? messinianFrames[i+1] : messinianFrames[i-1] ?? younger};
+}
+
+// The Pliocene snapshots share one relief map. Older frames have their own coasts.
+function neogenePlan(ma, mode, forward, quaternary) {
+  const dates = mode === 'topography' ? [] : pliocene;
+  const base = getFrameForMa(5);
+  const last = quaternary.at(-1);
+  const year = Math.round(ma * 1e6);
+  let i = 0;
+  while (i < dates.length && year * 2 >= dates[i].year + (dates[i+1]?.year ?? 5000000)) i++;
+  if (i === dates.length) return messinianPlan(ma, forward, dates.at(-1) ?? last);
+  return {frame: dates[i], next: forward ? dates[i+1] ?? base : dates[i-1] ?? last};
+}
+
 // Resolve foreground and lookahead together so the latter cannot accidentally
 // walk the fine series during a coarser traversal. Midpoint ties go older.
 export function texturePlan(ma, mode, stepYears, forward, playing = false) {
   const schedule = recentSchedules.get(mode)?.get(stepYears);
+  if (schedule && stepYears === 10000 && ma > schedule.at(-1).ma && ma <= 6) {
+    return neogenePlan(ma, mode, forward, schedule);
+  }
   if (schedule && ma >= 0 && ma <= schedule.at(-1).ma) {
     const year = Math.round(ma * 1e6);
     let i = 0;
     while (i + 1 < schedule.length && year * 2 >= schedule[i].year + schedule[i+1].year) i++;
+    // The last Quaternary map can already be visible before its date.
+    if (forward && stepYears === 10000 && i === schedule.length - 1) {
+      return {frame: schedule[i], next: mode === 'topography' ? getFrameForMa(5) : pliocene[0] ?? getFrameForMa(5)};
+    }
     return {frame: schedule[i], next: schedule[i + (forward ? 1 : -1)]};
   }
   const frame = getFrameForMa(ma);
-  const next = playing && !schedule ? nextPlaybackFrame(ma, forward) : adjacentFrame(frame.ma, forward);
-  // Recent timelines never visit numbered 21 ka or frames beyond 5 Ma.
-  return {frame, next: schedule && (next?.ma === .021 || next?.ma > 5) ? undefined : next};
+  if (schedule) return {frame};
+  return {frame, next: playing ? nextPlaybackFrame(ma, forward) : adjacentFrame(frame.ma, forward)};
 }
 
 // â”€â”€â”€ Keyframe detection threshold â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

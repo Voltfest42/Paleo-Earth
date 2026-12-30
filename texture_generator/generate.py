@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 import earth
+import paratethys
 from materials import MASKS, noise_source, surface
 from reference_data import HERE, WORK, verify
 
@@ -60,7 +61,8 @@ def ocean_selection(arr):
     return (weight >= .5).astype(np.uint8) * 255
 
 
-def expected_land(source, edits):
+def expected_land(source, edits, age=None):
+    source = paratethys.correct_reference(source, age)
     if "deep_ocean" not in edits:
         return source
     return np.where(edits["deep_ocean"] >= 128, 0, source).astype(np.uint8)
@@ -126,6 +128,7 @@ def prepare(width, settings):
 
 def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_masks=()):
     inputs = provider(width, settings)
+    age = inputs.get("age")
     shape = (width // 2, width)
     masks = {name: np.empty(shape, np.uint8) for name in (*MASKS, *extra_masks)}
     diffuse = np.empty((*shape, 3), np.uint16)
@@ -152,7 +155,7 @@ def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_
     reference = WORK / f"blender_edits/sealevel/earth_sealevel_mask_8k_{frame}.png"
     if frame is not None and width == MASTER_WIDTH and reference.is_file():
         source = cv2.imread(str(reference), cv2.IMREAD_GRAYSCALE)
-        if not np.array_equal(masks["land"], expected_land(source, edits)):
+        if not np.array_equal(masks["land"], expected_land(source, edits, age)):
             raise ValueError("Coastline differs from the 8K reference plus ocean edits")
         print("Verified project coastline including ocean edits", flush=True)
     print("Saving 16-bit masters and 8-bit masks", flush=True)

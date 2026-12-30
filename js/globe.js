@@ -544,7 +544,9 @@ export class Globe {
     this._controls.minDistance      = 1.4;
     this._controls.maxDistance      = 6.0;
     this._controls.rotateSpeed      = 0.5;
-    this._controls.autoRotate       = true;
+    // Temporarily keep local texture comparisons still, including after a drag.
+    this._controls.autoRotate       = !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
+    if (!this._controls.autoRotate) return;
     this._controls.autoRotateSpeed  = 0.4;
 
     // Stop auto-rotation while dragging
@@ -635,7 +637,7 @@ export class Globe {
       batch.done = this._playRecent(batch);
       return batch.done;
     }
-    if (source !== 'drag' || initial || this._cache.has(key) || this._cache.isPending(key)) {
+    if (source !== 'drag' || initial || frame.scenario || this._cache.has(key) || this._cache.isPending(key)) {
       return this._fetchAndApply(job);
     }
     return new Promise(resolve => {
@@ -666,8 +668,9 @@ export class Globe {
     const ticket = ++this._ticket;
     const {index, ma: snappedMa} = sample;
     const border = this._borderFor(sample);
-    const reuseId = this._idIndex === index;
-    const reuseOutline = this._outlineIndex === index;
+    const terrain = this._terrainFor(sample);
+    const reuseId = this._idIndex === terrain.index;
+    const reuseOutline = this._outlineIndex === terrain.index;
     const borders = this._showBorders;
     const continents = this._showContinents;
     try {
@@ -676,10 +679,10 @@ export class Globe {
       // Picking stays available with outlines hidden. Reuse the decoded
       // picking canvas if the same asset is selected at a new tier or scale.
       const idPromise = reuseId ? null : new Promise(res => {
-        this._loader.load(continentIdPath(index, snappedMa), res, undefined, () => res(null));
+        this._loader.load(continentIdPath(terrain.index, terrain.ma), res, undefined, () => res(null));
       });
       const outlinePromise = continents && !reuseOutline ? new Promise(res => {
-        this._loader.load(continentOutlinePath(index, snappedMa), tex => {
+        this._loader.load(continentOutlinePath(terrain.index, terrain.ma), tex => {
           tex.colorSpace = THREE.SRGBColorSpace;
           res(tex);
         }, undefined, () => res(null));
@@ -718,12 +721,12 @@ export class Globe {
       if (this._showContinents && !continents) {
         this.setContinentsEnabled(true);
       } else if (outlineTex) {
-        this._outlineIndex = index;
+        this._outlineIndex = terrain.index;
         this._customUniforms.continentOutlineMap.value.dispose();
         this._customUniforms.continentOutlineMap.value = outlineTex;
       }
       if (idTex) {
-        this._idIndex = index;
+        this._idIndex = terrain.index;
         this._customUniforms.continentIdMap.value.dispose();
         this._customUniforms.continentIdMap.value = idTex;
         if (idTex.image) {
@@ -759,9 +762,13 @@ export class Globe {
     }
   }
 
+  _terrainFor(sample) {
+    return sample?.terrainMa != null ? getFrameForMa(sample.terrainMa) : sample;
+  }
+
   _borderFor(sample) {
-    // Modern political outlines are the same throughout the recent series.
-    return sample.year == null ? sample : getFrameForMa(0);
+    // Only the Quaternary year-based maps use modern borders.
+    return sample.year != null && sample.terrainMa == null ? getFrameForMa(0) : this._terrainFor(sample);
   }
 
   async _loadAndApplyBorder(index, snappedMa, ticket) {
@@ -781,11 +788,11 @@ export class Globe {
   setContinentsEnabled(enabled) {
     this._showContinents = !!enabled;
     if (this._showContinents) {
-      const { index, ma: snappedMa } = this._displayedFrame ?? this._targetFrame ?? getFrameForMa(0);
+      const { index, ma: snappedMa } = this._terrainFor(this._displayedFrame ?? this._targetFrame ?? getFrameForMa(0));
       if (this._outlineIndex === index) return true;
       this._loader.load(continentOutlinePath(index, snappedMa), tex => {
          tex.colorSpace = THREE.SRGBColorSpace;
-         if (!this._showContinents || index !== this._displayedFrame?.index) {
+         if (!this._showContinents || index !== this._terrainFor(this._displayedFrame)?.index) {
            tex.dispose();
            return;
          }

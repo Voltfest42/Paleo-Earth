@@ -4,6 +4,9 @@ from unittest import TestCase
 import numpy as np
 
 import messinian
+import paratethys
+from frames import FRAMES
+from build_reconstruction import preserve_shelves
 import topography
 
 
@@ -42,6 +45,58 @@ class BasinTests(TestCase):
         np.testing.assert_array_equal(image[1], reference[1])
         np.testing.assert_array_equal(image[0, 1:], reference[1, 1:])
         np.testing.assert_array_equal(image[0, 0], [238, 181, 95])
+
+    def test_drawdown_and_last_lowstand(self):
+        self.assertEqual(set(messinian.STAGES),
+                         {a for a, row in FRAMES.items() if row.get("scenario") == "messinian"})
+        messinian.close_gateway(self.bed)
+        surfaces = {}
+        for age, stage in messinian.STAGES.items():
+            levels = messinian.water_level(self.bed, stage)
+            self.assertEqual(levels[540, 1725], 0)
+            self.assertEqual(levels[470, 2130], 0)
+            self.assertEqual(levels[510, 1850], stage["west_m"])
+            self.assertEqual(levels[550, 1990], stage["east_m"])
+            surfaces[age] = levels[510, 1850]
+        self.assertGreater(surfaces[5.59], surfaces[5.56])
+        self.assertGreater(surfaces[5.56], surfaces[5.5])
+        self.assertGreater(surfaces[5.44], surfaces[5.34])
+        self.assertNotIn(5.33, surfaces)
+
+    def test_caspian_local_terrace(self):
+        bed = np.full((180, 360), 80, np.float32)
+        bed[44:54, 227:234] = 40
+        bed[50, 230] = -80
+        bed[46, 224] = 40  # disconnected lowland
+        original = bed.copy()
+        paratethys.restore(bed, 5)
+        np.testing.assert_array_equal(bed, original)
+        for age in (10, 15):
+            paratethys.restore(bed, age)
+            self.assertEqual(bed[50, 230], -80)
+            self.assertEqual(bed[50, 231], 0)
+            self.assertEqual(bed[46, 224], 40)
+            self.assertEqual(np.count_nonzero(bed != original), 69)
+        bed[45, 220:232] = 40
+        with self.assertRaises(ValueError):
+            paratethys.restore(bed, 10)
+
+    def test_shallow_shelves_retreat_locally(self):
+        left = np.full((180, 360), 40, np.float32)
+        left[80:100, 30:100] = 0
+        left[50, 190] = 0  # exclude the reviewed Mediterranean
+        right = left.copy()
+        right[80:100, 70:100] = 40
+        right[50, 190] = 40
+        counts = []
+        for fraction in (.03, .1, .2):
+            surface = left * (1-fraction) + right * fraction
+            preserve_shelves(surface, left, right, fraction)
+            self.assertGreater(surface[50, 190], 0)
+            self.assertEqual(surface[90, 50], 0)
+            counts.append(np.count_nonzero(surface == 0))
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
 
     def test_normals_follow_bed_not_artificial_uplift(self):
         bed = np.full((24, 48), -2500, np.float32)

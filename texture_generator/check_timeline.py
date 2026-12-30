@@ -59,7 +59,7 @@ def check(age, output=OUTPUT):
     edits = generate.read_overrides(generate.EDITS.parent / f"{age}Ma", width)
     if ("deep_ocean" in edits) != ("deep_ocean" in record["overrides"]):
         raise ValueError(f"Ocean override changed since bake at {directory}")
-    land = generate.expected_land(land, edits)
+    land = generate.expected_land(land, edits, age)
     ocean = edits.get("deep_ocean")
     totals = {}
     for name in generate.MASKS:

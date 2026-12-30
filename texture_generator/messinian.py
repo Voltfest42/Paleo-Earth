@@ -1,4 +1,4 @@
-"""Regional lowstand for the 5.5 Ma candidate. Keep bed and water datums separate."""
+"""One possible Messinian sequence. Keep bed and water datums separate."""
 import cv2
 import numpy as np
 
@@ -15,6 +15,22 @@ SCENARIO = dict(name="Messinian lowstand", model="M0", model_ma=5.546,
                 doi="10.1126/sciadv.ads9752", west_m=WEST, east_m=EAST)
 
 
+def illustration(name, level):
+    # Equal surfaces during the shallower stages avoid a step in connected water.
+    return dict(name=name, model="illustrative", west_m=level, east_m=level,
+                doi=SCENARIO["doi"])
+
+
+STAGES = {
+    5.59: illustration("Messinian drawdown", -200),
+    5.56: illustration("Messinian drawdown", -900),
+    AGE: SCENARIO,
+    5.44: illustration("Messinian lakes", -550),
+    5.34: dict(name="Final Messinian lowstand", model="M0", model_ma=5.338,
+               west_m=-864, east_m=-864, doi=SCENARIO["doi"]),
+}
+
+
 def close_gateway(bed):
     """Approximate the Gibraltar divide across the shallow passage in the PaleoDEM."""
     scale = bed.shape[1] / 360
@@ -28,7 +44,7 @@ def close_gateway(bed):
     bed[cell] = np.maximum(bed[cell], sill)
 
 
-def water_level(bed):
+def water_level(bed, stage=SCENARIO):
     """Find connected marine pixels from inside the basin on the final grid."""
     h, w = bed.shape
     if w != 2*h:
@@ -57,7 +73,8 @@ def water_level(bed):
     # This boundary is on exposed ground, never a drawn edge across a lake.
     divide = np.interp(lat, [36.8, 37.6, 38.3, 39.5], [10.5, 13, 15.65, 16.4])
     level = np.zeros_like(bed, dtype=np.int16)
-    level[y0:y1, x0:x1] = np.where(inside, np.where(lon < divide[:, None], WEST, EAST), 0)
+    level[y0:y1, x0:x1] = np.where(inside, np.where(lon < divide[:, None],
+                                                    stage["west_m"], stage["east_m"]), 0)
     return level
 
 

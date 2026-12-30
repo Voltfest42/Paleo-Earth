@@ -9,19 +9,19 @@ The selected age drives the text, events and gauges. The **Surface** map uses th
 | Timeline | Surface sampling | Recent samples |
 | --- | --- | ---: |
 | Deep time | Original Today and exact 21 ka event | 0 |
-| Last 5 Ma | 10 ka steps to 120 ka with 21 ka in place of 20 ka, then selected dates up to 50 ka apart through 2.58 Ma | 93 |
+| Last 6 Ma, Quaternary portion | 10 ka steps to 120 ka with 21 ka in place of 20 ka, then selected dates up to 50 ka apart through 2.58 Ma | 93 |
 | Last 500 ka | 1 ka steps through 32 ka, 2 ka steps through 120 ka, then 5–10 ka steps | 121 |
 | Last 100 ka | All native dates, 250–2,000 years apart | 111 |
 
-Last 100 ka keeps its regular 100-year ticks and includes intermediate sample dates such as 250 BP. Only the exact 21 ka event triggers the special reading and playback pause. Scrubbing skips intermediate downloads. Playback can skip samples when loading falls behind and preloads at most one neighbour per completed frame. The quality setting controls spatial resolution independently.
+Last 100 ka keeps its regular 100-year ticks and includes intermediate sample dates such as 250 BP. The exact 21 ka event retains its gauge readings. Playback continues through it. Scrubbing skips intermediate downloads. Playback can skip samples when loading falls behind and preloads at most one neighbour per completed frame. The quality setting controls spatial resolution independently.
 
-**Estimated globe** identifies samples older than 120 ka. Hover over the label for the limitations of these ice and vegetation estimates. Last 5 Ma returns to the main 5 Ma image immediately beyond 2.58 Ma. The change can be visible. [Topography, temperature and rainfall](RECENT_MAPS.md) select their own subsets of the same dates. Political lines always use the modern reference for recent maps. The 2K continent IDs and outlines follow each reconstructed land mask. Shelf assignments extend from the nearest modern continent using the existing glacial frame method. These assignments are approximate.
+**Estimated globe** identifies Quaternary samples older than 120 ka. Hover over the label for the limitations of these ice and vegetation estimates. Last 6 Ma switches to the [Pliocene series](PLIOCENE.md) beyond 2.58 Ma. [Topography, temperature and rainfall](RECENT_MAPS.md) select their own subsets of the same dates. Political lines always use the modern reference for Quaternary maps. The 2K continent IDs and outlines follow each reconstructed land mask. Shelf assignments extend from the nearest modern continent using the existing glacial frame method. These assignments are approximate.
 
 ### Sampling older dates
 
 [recent_schedule.py](recent_schedule.py) reproduces the manifest using the verified Toronto dates and the two [Pleistocene reference tables](RECENT.md#older-pleistocene-estimates). Running the script prints the candidate JSON. Only the checked-in manifest is needed in the browser.
 
-Last 500 ka adds midpoint frames at 125, 245, 275, 335, 415 and 425 ka where the sea-level reference changes by more than 50 m between consecutive 10 ka ticks. Last 5 Ma uses a smaller selection on 10 ka ticks. For each interval, the script measures how well the nearest displayed date represents every 1 ka sample of sea level, northern temperature and the two regional ice volumes. It minimizes squared differences plus a per-frame cost, keeping gaps at most 40 ka through 500 ka and 50 ka thereafter. The sequence includes 500 ka, 1 Ma, 2 Ma and 2.58 Ma. The sample dates are display choices, not a calendar of glacial maxima.
+Last 500 ka adds midpoint frames at 125, 245, 275, 335, 415 and 425 ka where the sea-level reference changes by more than 50 m between consecutive 10 ka ticks. Last 6 Ma uses a smaller selection on 10 ka ticks. For each interval, the script measures how well the nearest displayed date represents every 1 ka sample of sea level, northern temperature and the two regional ice volumes. It minimizes squared differences plus a per-frame cost, keeping gaps at most 40 ka through 500 ka and 50 ka thereafter. The sequence includes 500 ka, 1 Ma, 2 Ma and 2.58 Ma. The sample dates are display choices, not a calendar of glacial maxima.
 
 ### Build and install
 

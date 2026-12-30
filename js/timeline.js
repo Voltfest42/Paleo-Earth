@@ -11,7 +11,8 @@ const late = { name: 'Late Pleistocene', id: 'Late', start: .0117, end: .129, co
 const epochs = [
   holocene,
   { name: 'Pleistocene', id: 'Pleist.', start: .0117, end: 2.58, color: '110, 179, 218' },
-  { name: 'Pliocene', id: 'Plio.', start: 2.58, end: 5.333, color: '249, 216, 92' }
+  { name: 'Pliocene', id: 'Plio.', start: 2.58, end: 5.333, color: '249, 216, 92' },
+  { name: 'Miocene', id: 'Mio.', start: 5.333, end: 23.03, color: '255, 255, 0' }
 ];
 const subdivisions = [
   holocene, late,
@@ -26,7 +27,7 @@ const stages = [
 
 export const SCALES = [
   { label: 'Deep time', min: MIN_MA, max: MAX_MA, stepYears: MILLION, bands: GEOLOGIC_PERIODS },
-  { label: 'Last 5 Ma', min: 0, max: 5, stepYears: 10000, bands: epochs },
+  { label: 'Last 6 Ma', min: 0, max: 6, stepYears: 10000, bands: epochs },
   { label: 'Last 500 ka', min: 0, max: .5, stepYears: 1000, bands: subdivisions },
   { label: 'Last 100 ka', min: 0, max: .1, stepYears: 100, bands: stages }
 ];
@@ -44,7 +45,7 @@ export function timeWindow(scale, frames = TEXTURE_FRAMES) {
   // Keep the 100-year ticks and allow exact 250/750 BP samples between
   // them. Samples add no event markers, chapter changes or playback holds.
   for (const age of recentSurfaceAges(stepYears)) if (contains(scale, age)) grid.add(age);
-  const included = frames.filter(f => contains(scale, f.ma));
+  const included = frames.filter(f => contains(scale, f.ma) && !(f.detailOnly && stepYears === MILLION));
   const stops = new Set(grid);
   for (const frame of included) {
     stops.add(frame.ma);
@@ -124,7 +125,8 @@ function interpolate(samples, year) {
 export function gaugeLookup(keyframes, climateTimeline, recentGauges) {
   const readings = new Map(keyframes.filter(k => k.climateData).map(k => [k.ma, k.climateData]));
   for (const [age, values] of Object.entries(climateTimeline ?? {})) readings.set(Number(age), values);
-  const end = SCALES[1].max;
+  // The range of the gauge interpolation is independent of the slider extent.
+  const end = 5;
   const series = {};
   if (climateTimeline && readings.has(0) && readings.has(end)
       && recentGauges?.tempC?.length && recentGauges?.co2Ppm?.length) {
@@ -166,9 +168,17 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
     const ma = slider.currentMa;
     const details = [];
     const notes = [];
-    if (globe.displayedFrame?.scenario === 'messinian' && globe.displayedMa === ma) {
-      details.push('Messinian lowstand');
-      notes.push('One reconstruction of the Mediterranean at low water. The shoreline is uncertain.');
+    if (globe.displayedFrame?.scenario === 'messinian') {
+      const age = globe.displayedMa;
+      const phase = age > 5.5 ? 'Messinian drawdown' : age === 5.44 ? 'Messinian lakes' : 'Messinian lowstand';
+      details.push(phase + (age === ma ? '' : ' · ' + ageLabel(age)));
+      notes.push('One possible Mediterranean shoreline. Water levels fluctuated before the Atlantic returned around 5.33 Ma. The Caspian outline is approximate.');
+    } else if (globe.displayedFrame?.source === 'gplates' && globe.displayedMa <= 6) {
+      details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
+      notes.push('Geography and climate estimated from 5 and 10 Ma maps. The Caspian outline is approximate.');
+    } else if (globe.displayedFrame?.terrainMa != null) {
+      details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
+      notes.push('Modelled land climate and vegetation on the 5 Ma geography. Coastlines and ice-sheet outlines stay fixed.');
     } else if (globe.estimatedFrame) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Beyond 120 ka, younger maps with similar conditions stand in for ice and climate. Coastlines use dated sea levels and modern bedrock.');

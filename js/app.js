@@ -155,7 +155,9 @@ function initBaseMaps(globe) {
         const note = document.createElement('p');
         note.textContent = palette.note;
         if (source === 'messinian') {
-          note.textContent += '. The coastline shows the lowstand. Climate estimates exclude its local effects.';
+          note.textContent += '. The coastline shows a possible Messinian lowstand. Climate estimates exclude its local effects.';
+        } else if (source === 'pliocene') {
+          note.textContent += '. Land uses modelled Pliocene climate blended with the 5 Ma map. Oceans use 5 Ma estimates.';
         } else if (source !== 'main') {
           note.textContent += source === 'analogue'
             ? '. Land uses younger climate maps with similar conditions.'
@@ -187,6 +189,7 @@ function initBaseMaps(globe) {
     syncSelection(mode, displayed);
     // Keep the key for the visible texture while the next one is loading.
     const source = globe.displayedFrame?.scenario === 'messinian' ? 'messinian' :
+      globe.displayedFrame?.terrainMa != null ? 'pliocene' :
       !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent';
     if (current !== displayed || source !== context) drawKey(displayed, source);
     if (failed) {

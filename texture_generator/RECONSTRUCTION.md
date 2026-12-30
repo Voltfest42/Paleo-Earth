@@ -1,8 +1,54 @@
 # Irregular ages with GPlates
 
-Baking creates local candidates. The [application schedule](../data/frames.json) includes two of them, the **5.5 Ma Messinian lowstand** (115) and its **6 Ma comparison** (116). Both use the 5 and 10 Ma PaleoDEMs. Other candidates stay offline. The regular and LGM generators leave these two dates alone.
+Baking creates local candidates. The [application schedule](../data/frames.json) includes nine GPlates ages between 5.16 and 6 Ma. The regular and LGM generators leave them alone. Other GPlates candidates stay offline.
 
-In the app, click the displayed age and enter `5.5 Ma`. Centre the Mediterranean, focus the Deep time slider and press Left to see 6 Ma. Press Right twice to step through 5.5 to 5 Ma. The two added maps appear only at their exact dates. Nearby selections such as 5.49, 5.51 and 6.01 Ma still show 5 Ma. The existing Late Neogene text covers the interval. There are no gauge readings for 5.5 Ma.
+For the short comparison, enter `5.5 Ma`, centre the Mediterranean, switch to Deep time and focus the slider. Press Left to see 6 Ma and Right twice to return through 5.5 to 5 Ma. The existing Late Neogene text covers the interval. Gauge interpolation ends at 5 Ma and the existing 6 Ma reading is unchanged.
+
+## Last 6 Ma
+
+[Open the offline comparison](output/reconstructions/messinian.html) to step through the nine reconstructions with one camera angle. Choose **Caspian** and enable **Include reference frames** for 5, 10, 15 and 20 Ma. The outlines at 10 and 15 Ma are regional approximations.
+
+| Age (Ma), older first | ID | Mediterranean treatment |
+| --- | ---: | --- |
+| 6, 5.8 | 116, 128 | Marine background. Restricted circulation and early salt accumulation need not produce a large exposed basin. |
+| 5.59 | 127 | First exposed margins, illustrative level −200 m |
+| 5.56 | 126 | Greater drawdown, illustrative level −900 m |
+| 5.5 | 115 | Reviewed lowstand. Western and eastern levels from M0 at 5.546 Ma |
+| 5.44 | 125 | Higher lake stage, illustrative level −550 m |
+| 5.34 | 124 | Late lowstand using the M0 level of −864 m at 5.338 Ma |
+| 5.33, 5.16 | 123, 122 | Restored connection to the Atlantic |
+| 5 | 2 | Existing PaleoDEM reference |
+
+The sequence illustrates one interpretation of [the timing of drawdown](https://www.nature.com/articles/23231) and [water-level fluctuations in model M0](https://doi.org/10.1126/sciadv.ads9752). There is [debate over the later stages](https://www.sciencedirect.com/science/article/abs/pii/S0012825225003411). The three illustrative levels are visual choices. The modelled examples also use the app's own bathymetry. [Evidence for rapid flooding](https://www.nature.com/articles/s43247-024-01972-w) motivates the single change of map at 5.333 Ma. On the slider, the water returns between 5.34 and 5.33 Ma.
+
+The Last 6 Ma selector keeps the chosen age and borrows the nearest numbered frame, with ties going older. Bound the lowered sea to ages older than 5.333 through 5.60 Ma. The `exactOnly` flag applies on Deep time. The seven `detailOnly` frames add no Deep time keyboard stops. No extra playback pauses or article markers are needed.
+
+All nine maps use plate rotations and interpolate the 5 and 10 Ma climate fields. Where the younger grid labels water as exactly 0 m and the older grid has land, linear interpolation alone loses whole shelves at once. The [builder](build_reconstruction.py) compares distances to the two transported coastlines to retain those flat shelves until the estimated coast reaches them. The Mediterranean keeps the reviewed regional bed treatment.
+
+## Caspian water
+
+The raw grid labels the central basin 0 m at 5 Ma and +40 m at 10 and 15 Ma. A straight blend gives +4 m at 5.5 Ma and +8 m at 6 Ma, removing the lake under the normal land test. See [Miocene palaeogeography](https://doi.org/10.1029/2021PA004298), [Palcu et al. (2021)](https://www.nature.com/articles/s41598-021-91001-z) and the [Messinian water budget](https://www.sciencedirect.com/science/article/pii/S0025322716300743) for regional context.
+
+[The correction](paratethys.py) traces the enclosed low terrace at or below 40 m from a seed near 51° E, 40° N. Only the connected cells in this sector are lowered to the map's zero water datum. Deeper cells retain their elevation. The procedure sets an approximate footprint. Water depth, changes in lake level and links across the wider Eastern Paratethys remain unresolved. Global sea level is unchanged. The 5–6 Ma reconstructions inherit the corrected 10 Ma terrain.
+
+Rebuild the two anchors first if changing the correction. The installer verifies the regular surface bakes, generates topography and climate maps, clears continent picking over water and refreshes the outlines. Political boundaries stay in place.
+
+```powershell
+py -3.14 texture_generator/timeline.py --ages 10 15 --jobs 2
+py -3.14 texture_generator/install_paratethys.py
+```
+
+Rebuild each age, review the results and install locally. The examples below use the original fixed-camera comparison at 5.5 Ma as an additional control.
+
+```powershell
+$ages = 5.16, 5.33, 5.34, 5.44, 5.5, 5.56, 5.59, 5.8, 6
+py -3.14 texture_generator/build_reconstruction.py --age 5.5 --background-only
+foreach ($age in $ages) { py -3.14 texture_generator/build_reconstruction.py --age $age }
+py -3.14 texture_generator/review_topography.py --series $ages --references 15 20 --out texture_generator/output/reconstructions/messinian.html
+node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs texture_generator/output/reconstructions/messinian.html
+foreach ($age in $ages) { py -3.14 texture_generator/build_reconstruction.py --age $age --install }
+node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs
+```
 
 ## Install a reviewed date
 

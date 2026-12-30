@@ -1,10 +1,21 @@
-"""Quaternary map dates. Print the reproducible manifest with this script."""
+"""Quaternary and Pliocene dates. Print the reproducible manifest with this script."""
 import json
 from pathlib import Path
 
 MANIFEST = Path(__file__).resolve().parents[1] / "data/recent-frames.json"
 DIRECT_END = 120_000
 MAX_YEAR = 2_580_000
+PLIOCENE_BP = [2600000, 2700000, 2800000, 3000000, 3200000, 3300000,
+               3310000, 3400000, 3800000, 4000000, 4200000, 4500000]
+
+
+def pliocene_years(path=MANIFEST):
+    """Only Last 6 Ma uses these climate snapshots on the 5 Ma terrain."""
+    dates = json.loads(path.read_bytes())["plioceneBP"]
+    if not dates or any(type(y) is not int or y % 10000 or not MAX_YEAR < y < 5000000
+                        or (i and y <= dates[i-1]) for i, y in enumerate(dates)):
+        raise ValueError("Invalid Pliocene surface dates")
+    return dates
 
 
 def recent_years(path=MANIFEST):
@@ -79,7 +90,7 @@ def schedule(native):
     terrain = [t for t in native if t % 1000 == 0 or
                (t % 1000 == 500 and abs(sea[t//1000+1]-sea[t//1000]) >= 5)]
     climate = [*range(0, 22000, 1000), *range(22000, DIRECT_END+1, 2000)]
-    return {"yearsBP": [*native, *older], "coarseBP": [t*1000 for t in coarse],
+    return {"plioceneBP": PLIOCENE_BP, "yearsBP": [*native, *older], "coarseBP": [t*1000 for t in coarse],
             "topographyBP": terrain+older, "climateBP": climate+older}
 
 

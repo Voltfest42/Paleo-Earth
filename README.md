@@ -11,8 +11,8 @@
 ## Key Features
 
 - **Interactive 3D Paleoglobe (Three.js / WebGL):**
-  - Explore 109 background reconstructions from 0 to 540 Ma and three exact dates. Click the displayed age and enter `21 ka` to visit the [Last Glacial Maximum](texture_generator/LGM.md) or `0` to return to today. The [frame manifest](data/frames.json) controls chronological order.
-  - Enter `5.5 Ma` for the [Messinian lowstand](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma). Centre the Mediterranean and focus the Deep time slider. Step left to 6 Ma or right to 5 Ma to compare shorelines. Topography distinguishes exposed seabed from the water that remained. The Late Neogene article provides broader context. Gauges show a dash at 5.5 Ma because there is no reading for this date.
+  - Explore 109 background reconstructions from 0 to 540 Ma, three special stops and seven extra dates on Last 6 Ma. Click the displayed age and enter `21 ka` to visit the [Last Glacial Maximum](texture_generator/LGM.md) or `0` to return to today. The [frame manifest](data/frames.json) controls chronological order.
+  - Enter `5.5 Ma` for the [Messinian lowstand](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma). Centre the Mediterranean. Switch to Deep time and focus the slider. Step left to 6 Ma or right to 5 Ma to compare shorelines. Topography distinguishes exposed seabed from the water that remained. The Late Neogene article provides broader context. Gauges show a dash at 5.5 Ma because there is no reading for this date.
   - Toggle **Modern Political Borders** projected onto ancient continental plates to track where modern countries sat in deep time.
   - Toggle **Interactive Paleocontinents** with outline overlays and real-time hover identification for ancient and modern landmasses (*Pangaea, Gondwana, Laurasia, Laurussia, Laurentia, Baltica, Siberia, Indian Subcontinent*, and modern continents).
   - Diffuse and OpenGL normal maps use matching widths of 4096, 2048 and 1024 pixels on High, Medium and Low. Surface roughness widths are 2048, 1024 and 1024. The surface uses normal strength 2.0.
@@ -20,11 +20,12 @@
   - **Layers** lets you combine political borders and paleocontinents. **Gauges** lets you show oxygen, carbon dioxide and global temperature individually. Counts show how many items are active. Changes to the map or timeline preserve these selections.
   - **Settings** and **About & Credits** sit at the bottom right of the globe. Choose **Start Tour** in Settings to replay the introductory tour.
 - **Geologic Time Scale (GTS) Scrubber & Keyframe Engine:**
-  - Choose **Deep time**, **Last 5 Ma**, **Last 500 ka** or **Last 100 ka**. The regular steps are 1 million, 10,000, 1,000 and 100 years respectively. Ma means millions of years ago and ka means thousands. Use the magnifiers for adjacent scales or **Full timeline** to zoom out. The selected date stays fixed whenever it fits, otherwise the new view starts at its oldest date.
+  - Choose **Deep time**, **Last 6 Ma**, **Last 500 ka** or **Last 100 ka**. The regular steps are 1 million, 10,000, 1,000 and 100 years respectively. Ma means millions of years ago and ka means thousands. Use the magnifiers for adjacent scales or **Full timeline** to zoom out. The selected date stays fixed whenever it fits, otherwise the new view starts at its oldest date.
   - Click the age to enter a date such as `14,500 years`, `8.2 ka` or `2.5 Ma`. Dates between ticks are preserved. Arrow keys move to the next tick or reconstruction. Left moves into the past and right toward today. Click the active playback button to pause. One full pass takes 24 seconds in either direction.
   - The ribbon uses [ICS divisions](https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf) appropriate to the visible time span. The colored periods are clickable. The selected age drives the summary and chat context independently of the available globe frames.
   - The **Globe** date appears when the rendered map represents another age. A finer timeline does not imply a new coastline, ice extent or climate simulation at every step.
-  - All four maps use [recent reconstructions](texture_generator/RECENT_MAPS.md) through 2.58 Ma on the three zoomed timelines. Last 100 ka offers 111 surfaces, 77 topographic maps and 62 dates each for temperature and rainfall. Beyond 120 ka the **Estimated globe** label flags the use of younger ice and climate maps as analogues. Deep time uses the numbered frames. Zooming or changing maps preserves the selected age.
+  - All four maps use [recent reconstructions](texture_generator/RECENT_MAPS.md) through 2.58 Ma on the three zoomed timelines. Last 100 ka offers 111 surfaces, 77 topographic maps and 62 dates each for temperature and rainfall. From 120 ka to 2.58 Ma the **Estimated globe** label flags the use of younger ice and climate maps as analogues. Deep time uses the numbered frames. Zooming or changing maps preserves the selected age.
+  - **Last 6 Ma** adds [12 Pliocene surface and climate maps](texture_generator/PLIOCENE.md) between 2.6 and 4.5 Ma. They use the 5 Ma terrain. Try 2.7 and 2.8 Ma over northern North America. From 6 Ma, move towards today through 5.59, 5.56 and 5.5 Ma to see the sea retreat. Compare 5.44 and 5.34 Ma with the refilled Mediterranean at 5.33 Ma. Arrow keys move in 10 ka steps here.
 - **Paleoclimate Gauges ($\text{O}_2$, $\text{CO}_2$, Global Temperature):**
   - Gauges follow the selected date across all three recent timelines. **Gauge estimates** marks interpolated readings. The displayed map can have a different date. A dash indicates missing data.
 - **Encyclopedia & Context-Aware AI Assistant:**
@@ -116,7 +117,7 @@ Paleo Earth/
 └── texture_generator/          # Surface generation, overrides and offline review
 ```
 
-The globe loads one base map at a time. Surface, topography, temperature and rainfall share 112 main frames per quality tier (4K, 2K and 1K). Each tier adds 230 recent surfaces, 196 topographic maps and 181 maps each for temperature and rainfall. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
+The globe loads one base map at a time. Surface, topography, temperature and rainfall share 119 numbered frames per quality tier (4K, 2K and 1K). Each tier adds 242 recent surfaces, 196 topographic maps and 193 maps each for temperature and rainfall. These totals include the 12 [Pliocene dates](texture_generator/PLIOCENE.md) that share the 5 Ma topography. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
 
 The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Borders and legacy surfaces retain their existing quality folders.
 
@@ -180,8 +181,9 @@ Both `127.0.0.1` and `localhost` use the staging API Gateway endpoint. Set `DEV_
 
 ### Interpolated reconstructions
 
-- **Additional dates** — The 6 Ma and 5.5 Ma maps use GPlates and PALEOMAP plate rotations to estimate geography and climate between the 5 and 10 Ma reference maps. Other candidate dates remain in the offline viewer.
-- **Messinian salinity crisis** — The 5.5 Ma map shows one possible Mediterranean shoreline using water levels from model M0 at 5.546 Ma in [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752). The pale salt beds are illustrative. [Chlorine isotope estimates](https://doi.org/10.1038/s41467-024-53781-6) suggest a different drop in water level, especially in the west.
+- **Pliocene climate** — Paleo Earth adapts land temperature and rainfall from [PALEO-PGEM-Series](https://zenodo.org/records/21327244) by Holden, Edwards and Rangel ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [Barreto et al., 2023](https://doi.org/10.1111/geb.13683)). The 12 maps average nearby model dates and blend towards the 5 Ma climate. Coastlines and ice-sheet outlines stay fixed.
+- **Additional dates** — Nine [Messinian and early Pliocene snapshots](texture_generator/RECONSTRUCTION.md#last-6-ma) use GPlates and PALEOMAP rotations between the 5 and 10 Ma references. The Caspian region uses a local water outline, an approximation of one sector of the [Eastern Paratethys](https://www.nature.com/articles/s41598-021-91001-z).
+- **Messinian salinity crisis** — The 5.5 Ma map shows one possible Mediterranean shoreline using water levels from model M0 at 5.546 Ma in [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752). The other lake stages and salt beds are illustrative. The [Zanclean flood](https://www.nature.com/articles/s43247-024-01972-w) appears in one slider step. [Chlorine isotope estimates](https://doi.org/10.1038/s41467-024-53781-6) suggest a different drop in water level, especially in the west.
 
 ---
 

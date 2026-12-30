@@ -19,6 +19,9 @@ def schedule(rows):
             raise ValueError(f"Invalid exact date: {row}")
         if row["source"] in ("lgm", "gplates") and not row.get("exactOnly"):
             raise ValueError(f"Expected an exact date for this reconstruction: {row}")
+        if "detailOnly" in row and (row["detailOnly"] is not True or not row.get("exactOnly")
+                                    or not 5 < age < 6):
+            raise ValueError(f"Invalid Last 6 Ma detail: {row}")
         if row["source"] == "lgm" and (age != .021 or not row.get("event")):
             raise ValueError("The LGM provider is specific to the 21 ka event")
         if "borderSource" in row and row["borderSource"] not in indices:

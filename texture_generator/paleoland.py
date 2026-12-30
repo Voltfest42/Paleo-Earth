@@ -4,6 +4,7 @@ import zipfile
 
 import cv2
 import numpy as np
+import paratethys
 from netCDF4 import Dataset
 from PIL import Image
 
@@ -241,6 +242,7 @@ def detail_fields(dem, width, age):
 def prepare(age, width, settings, *, noise_maps=None):
     files = paths(age)
     dem = load_dem(width, files[0])
+    paratethys.restore(dem, age)
     temp = temperature(files[1])
     if len(temperature_ages(age)) == 2:
         temp = .5 * (temp + temperature(files[2]))
