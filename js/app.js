@@ -10,7 +10,8 @@
  */
 
 import { DEV_MODE, configureFrames, configureRecentFrames, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
-import { Globe    } from './globe.js?v=10';
+import { Globe    } from './globe.js?v=12';
+import { initRegions } from './regions.js?v=2';
 import { GaugeSet } from './gauges.js?v=4';
 import { Slider   } from './slider.js?v=6';
 import { bindTimelineData } from './timeline.js';
@@ -532,13 +533,15 @@ async function main() {
     return { key: bestKey, continent: bestContinent, raw: bestRawColor };
   }
 
-  globeContainer.addEventListener('mousemove', (e) => {
-    if (e.target.tagName !== 'CANVAS') return clearHover();
+  globeContainer.addEventListener('pointermove', (e) => {
+    if (e.target !== globe.canvas || e.pointerType === 'touch' || e.buttons) return clearHover();
     const rect = globeContainer.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     
-    const rgbStr = globe.getContinentColorAt(x, y);
+    const uv = globe.surfaceUV(x, y);
+    if (regions.hover(uv, e)) return clearHover();
+    const rgbStr = globe.getContinentColorAt(uv);
     if (rgbStr) {
       const [r, g, b] = rgbStr.split(',').map(Number);
       const match = findClosestContinent(r, g, b);
@@ -577,6 +580,7 @@ async function main() {
   }
 
   globeContainer.addEventListener('mouseleave', clearHover);
+  globe.canvas.addEventListener('pointerleave', clearHover);
 
   // Chat
   const chat = new Chat({
@@ -647,6 +651,7 @@ async function main() {
     sources: document.getElementById('timeSources'),
     gaugeOptions: document.querySelectorAll('#gaugeOptions input')
   });
+  const regions = initRegions({globe, slider, loadJSON, clearContinent:clearHover});
 
   // Real-time: update keyframe summary card immediately
   document.getElementById('appContainer').addEventListener('keyframechange', e => {

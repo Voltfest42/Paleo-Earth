@@ -9,7 +9,7 @@ import sys
 import time
 import urllib.request
 
-from texture_layout import CONTINENTS, BORDERS, SURFACE, DIFFUSE_MAPS, texture_layout
+from texture_layout import CONTINENTS, BORDERS, SURFACE, DIFFUSE_MAPS, EVENTS, texture_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCOUNT = "236501162611"
@@ -62,10 +62,11 @@ def check_package(revision):
             and manifest.get("diffuse_maps") == list(DIFFUSE_MAPS),
             "Unexpected deployment prefixes")
     names = set(texture_layout())
-    names.update(f"{prefix}/js/{n}.js" for n in ("app","chat","config","gauges","globe","samsungFix","slider","timeline","tour","tts"))
+    names.update(f"{prefix}/js/{n}.js" for n in ("app","chat","config","gauges","globe","regions","samsungFix","slider","timeline","tour","tts"))
     names.update((f"{prefix}/data/frames.json", f"{prefix}/data/summaries.json", f"{prefix}/data/wiki.json",
                   f"{prefix}/data/recent-frames.json", f"{prefix}/data/recent-gauges.json",
                   f"{prefix}/data/keyframes.json", f"{prefix}/data/climate.json",
+                  f"{prefix}/data/regional-events.json",
                   f"{prefix}/data/topography.json", f"{prefix}/data/climate-maps.json", f"{prefix}/css/style.css",
                   f"{prefix}/images/map-types.jpg", "index.html"))
     require(names == set(manifest["files"]) == {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()},
@@ -120,7 +121,7 @@ def publish(revision):
     textures = "public,max-age=300,s-maxage=86400"
     immutable = "public,max-age=31536000,immutable"
     images = [(folder, "image/jpeg", textures) for folder in (SURFACE, *DIFFUSE_MAPS)]
-    images.extend((folder, "image/png", textures) for folder in CONTINENTS)
+    images.extend((folder, "image/png", textures) for folder in (*CONTINENTS, EVENTS))
     for folder, mime, cache in [*images,
                                 (BORDERS, "image/png", textures), (prefix + "/css", "text/css", immutable),
                                 (prefix + "/images", "image/jpeg", immutable),
@@ -136,9 +137,9 @@ def publish(revision):
             if key.startswith(folder + "/"):
                 require(objects.get(key) == (site / key).stat().st_size, f"Remote size mismatch for {key}")
     print("Refreshing map paths in CloudFront before checking the release.", flush=True)
-    texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS)))
+    texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS, EVENTS)))
     for key in files:
-        if key.startswith(prefix + "/") or key.endswith(("_110.jpg", "_110.png", "_1.jpg", "_14.jpg", "_109.jpg",
+        if key.startswith((prefix + "/", EVENTS + "/")) or key.endswith(("_110.jpg", "_110.png", "_1.jpg", "_14.jpg", "_109.jpg",
                                                          "_1.png", "_107.png", "_108.png", "_109.png",
                                                          "_00000bp.jpg", "_21000bp.jpg", "_140000bp.jpg",
                                                          "_2580000bp.jpg", "_21000bp.png", "_2580000bp.png")):

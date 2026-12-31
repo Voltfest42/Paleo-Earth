@@ -17,6 +17,7 @@ DEEP_SURFACE = f"{SURFACE}/deep_time"
 RECENT = f"{SURFACE}/recent"
 DIFFUSE_MAPS = ("textures/topography", "textures/temperature", "textures/rainfall")
 BORDERS = "textures/borders"
+EVENTS = "textures/events"
 TIERS = {"high": (4, 2), "medium": (2, 1), "low": (1, 1)}
 
 
@@ -66,6 +67,9 @@ def texture_layout(frames=None):
     rows = FRAMES.values() if frames is None else tuple(frames)
     files = {}
     if frames is None:
+        # Cropped distance fields shared across all three quality tiers.
+        for frame in (115, 2):
+            files[f"{EVENTS}/messinian/basin_{frame}.png"] = ("PNG", "L", 1152)
         for year in pliocene_years():
             files.update(pliocene_files(year))
         for year in recent_years():

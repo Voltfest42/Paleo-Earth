@@ -545,17 +545,30 @@ export class Globe {
     this._controls.maxDistance      = 6.0;
     this._controls.rotateSpeed      = 0.5;
     // Temporarily keep local texture comparisons still, including after a drag.
-    this._controls.autoRotate       = !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
-    if (!this._controls.autoRotate) return;
+    this._idleRotation = !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
+    this._controls.autoRotate = this._idleRotation;
+    if (!this._idleRotation) return;
     this._controls.autoRotateSpeed  = 0.4;
 
-    // Stop auto-rotation while dragging
-    this._renderer.domElement.addEventListener('pointerdown', () => {
+    // OrbitControls handles mouse and multi-touch as one gesture. Never let
+    // a delayed restart move the globe under a reader or the next gesture.
+    this._controls.addEventListener('start', () => {
+      clearTimeout(this._resumeRotation);
+      this._interacting = true;
       this._controls.autoRotate = false;
     });
-    this._renderer.domElement.addEventListener('pointerup', () => {
-      setTimeout(() => { this._controls.autoRotate = true; }, 4000);
+    this._controls.addEventListener('end', () => {
+      clearTimeout(this._resumeRotation);
+      this._resumeRotation = setTimeout(() => {
+        this._interacting = false;
+        this.holdRotation(this._rotationHeld);
+      }, 4000);
     });
+  }
+
+  holdRotation(held) {
+    this._rotationHeld = held;
+    this._controls.autoRotate = this._idleRotation && !held && !this._interacting;
   }
 
   // ── Resize handler ────────────────────────────────────────────────────
@@ -711,6 +724,7 @@ export class Globe {
         ? Math.PI / (light * this._renderer.toneMappingExposure) : 0;
       this._displayedMode = frame.mode;
       this.onMapChange?.(this.mapMode, this._displayedMode);
+      this.onSurfaceChange?.();
       
       
       if (this._showBorders && !borders) {
@@ -759,6 +773,7 @@ export class Globe {
       }
       // Allow retry even when two distinct assets have the same age.
       if (this._targetFrame === sample) this._targetFrame = null;
+      this.onSurfaceChange?.();
     }
   }
 
@@ -816,12 +831,32 @@ export class Globe {
     this._customUniforms.hoveredGlowOpacity.value = opacity;
   }
 
-  getContinentColorAt(ndcX, ndcY) {
-    if (this._idCanvas.width === 0 || this._idCanvas.height === 0) return null;
+  get canvas() { return this._renderer.domElement; }
+  get requestedFrame() { return this._targetFrame; }
+  get displayedMode() { return this._displayedMode; }
+
+  // Avoid picking through the globe or intersecting decorative overlays.
+  surfaceUV(ndcX, ndcY) {
     this._raycaster.setFromCamera({x: ndcX, y: ndcY}, this._camera);
-    const intersects = this._raycaster.intersectObject(this._globe);
-    if (intersects.length > 0) {
-        const uv = intersects[0].uv;
+    return this._raycaster.intersectObject(this._globe, false)[0]?.uv;
+  }
+
+  get currentSurface() {
+    return this._targetFrame === this.displayedFrame && this.mapMode === this._displayedMode
+      ? this.displayedFrame : null;
+  }
+
+  addSurfaceOverlay(material, updatePixelRatio) {
+    // Share the sphere and UVs exactly, including its horizon and UV seam.
+    const mesh = new THREE.Mesh(this._globe.geometry, material);
+    mesh.onBeforeRender = renderer => updatePixelRatio(renderer.getPixelRatio());
+    this._globe.add(mesh);
+    return () => this._globe.remove(mesh);
+  }
+
+  getContinentColorAt(uv) {
+    if (this._idCanvas.width === 0 || this._idCanvas.height === 0) return null;
+    if (uv) {
         const x = Math.floor(uv.x * this._idCanvas.width);
         const y = Math.floor((1.0 - uv.y) * this._idCanvas.height);
         const data = this._idCtx.getImageData(x, y, 1, 1).data;
@@ -915,7 +950,9 @@ export class Globe {
     // Re-apply current frame to trigger fresh fetch
     if (this._selectedMa !== null) {
       this._targetFrame = null;
-      return this.setMa(this._selectedMa, 'direct', this._stepYears);
+      const job = this.setMa(this._selectedMa, 'direct', this._stepYears);
+      this.onSurfaceChange?.();
+      return job;
     }
   }
 
@@ -927,6 +964,7 @@ export class Globe {
 
   /** Clean up scene and renderer */
   dispose() {
+    clearTimeout(this._resumeRotation);
     this._cancelScrub();
     this._playBatch = null;
     this._appliedTicket = ++this._ticket;

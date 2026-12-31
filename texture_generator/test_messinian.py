@@ -1,10 +1,13 @@
 """Exercise the lowstand without a GPlates installation or an 8K bake."""
 from unittest import TestCase
+import json
 
+import cv2
 import numpy as np
 
 import messinian
 import paratethys
+import regional_footprints
 from frames import FRAMES
 from build_reconstruction import preserve_shelves
 import topography
@@ -36,6 +39,41 @@ class BasinTests(TestCase):
         self.assertFalse(land[510, 1850])
         self.assertFalse(land[550, 1990])
         self.assertFalse(land[540, 1725])
+
+    def test_regional_outline_includes_exposed_margins_and_water(self):
+        messinian.close_gateway(self.bed)
+        mask = (messinian.water_level(self.bed) < 0).astype(np.uint8)
+        outlined = regional_footprints.distance_mask(mask) >= 128
+        self.assertTrue(outlined[550, 1910])   # dry shelf
+        self.assertTrue(outlined[550, 1990])   # lake
+        self.assertFalse(outlined[540, 1725])  # Atlantic
+        self.assertFalse(outlined[470, 2130])  # Black Sea
+
+    def test_installed_outline(self):
+        data = regional_footprints.ROOT / "data/regional-events.json"
+        events = json.loads(data.read_text(encoding="utf-8"))
+        view = next(e for e in events if e["id"] == "messinian")["views"][0]
+        left, top = view["origin"]
+        step = view["gridWidth"] / 360
+        for spec in view["masks"]:
+            with self.subTest(file=spec["file"]):
+                path = regional_footprints.FOLDER / spec["file"]
+                field = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+                self.assertEqual(field.shape, (576, 1152))
+                self.assertEqual(field.dtype, np.uint8)
+                self.assertFalse(field[[0, -1]].any() or field[:, [0, -1]].any())
+                self.assertTrue(np.any((field > 0) & (field < 128)))
+
+                def contains(lon, lat):
+                    x = int((lon + 180) * step) - left
+                    y = int((90 - lat) * step) - top
+                    return (0 <= x < field.shape[1] and 0 <= y < field.shape[0]
+                            and field[y, x] >= 128)
+
+                for point in [(5, 39), (16, 36), (29, 34)]:
+                    self.assertTrue(contains(*point), point)
+                for point in [(-10, 36), (33, 43), (51, 40), (14, 37.5)]:
+                    self.assertFalse(contains(*point), point)
 
     def test_regional_hypsometry(self):
         bed = np.array([[-600, -2000, -1800, 25], [-600, -200, 0, 25]], np.float32)

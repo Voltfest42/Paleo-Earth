@@ -13,6 +13,7 @@
 - **Interactive 3D Paleoglobe (Three.js / WebGL):**
   - Explore 109 background reconstructions from 0 to 540 Ma, three special stops and seven extra dates on Last 6 Ma. Click the displayed age and enter `21 ka` to visit the [Last Glacial Maximum](texture_generator/LGM.md) or `0` to return to today. The [frame manifest](data/frames.json) controls chronological order.
   - Enter `5.5 Ma` for the [Messinian lowstand](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma). Centre the Mediterranean. Switch to Deep time and focus the slider. Step left to 6 Ma or right to 5 Ma to compare shorelines. Topography distinguishes exposed seabed from the water that remained. The Late Neogene article provides broader context. Gauges show a dash at 5.5 Ma because there is no reading for this date.
+  - Enable **Layers → Regional events** and scrub **Last 6 Ma** from **5.60 to 5.33 Ma**. Select the glowing Mediterranean or press Enter on the event name. The card follows the changing water level and compares 6, 5.5 and 5 Ma from the same camera angle. Hide the details to keep just the comparisons. Escape closes the card. Turning off the layer leaves the salt beds in the surface map.
   - Toggle **Modern Political Borders** projected onto ancient continental plates to track where modern countries sat in deep time.
   - Toggle **Interactive Paleocontinents** with outline overlays and real-time hover identification for ancient and modern landmasses (*Pangaea, Gondwana, Laurasia, Laurussia, Laurentia, Baltica, Siberia, Indian Subcontinent*, and modern continents).
   - Diffuse and OpenGL normal maps use matching widths of 4096, 2048 and 1024 pixels on High, Medium and Low. Surface roughness widths are 2048, 1024 and 1024. The surface uses normal strength 2.0.
@@ -51,7 +52,7 @@ The frontend is built with **native ES Modules** and **Three.js (`v0.168`)** via
   - Manages a bounded **LRU GPU Texture Cache** (`TEXTURE_CACHE_SIZE = 16` full frames, where each frame comprises diffuse, normal, and roughness maps) and explicitly calls `.dispose()` on evicted Three.js textures to prevent WebGL VRAM exhaustion when scrubbing across the 4K frames.
   - Preloads one neighbouring frame in the direction of travel within the active schedule. During recent playback, a slow connection can skip intermediate samples to catch up with the current date.
 - **Spherical UV Raycasting & Color-ID Picking ([`js/globe.js`](js/globe.js), [`js/app.js`](js/app.js)):**
-  - When Paleocontinents mode is active, pointer movement casts a `THREE.Raycaster` ray against the globe mesh to obtain the exact spherical `uv` intersection.
+  - Pointer movement casts a `THREE.Raycaster` ray against the visible side of the globe. [Regional events](js/regions.js) test that surface location against the same distance mask that the shader uses for the glowing outline. They take precedence over continent tooltips.
   - The `uv` coordinate is sampled against an offscreen 2D `<canvas>` holding the current time slice's `earth_continent_id_2k_<index>.png` map, using Euclidean RGB distance matching to identify and highlight ancient continents in $O(1)$ time without needing 3D polygon meshes for each time step.
 
 ### 2. Serverless Backend & Cloud Infrastructure ([`template.yaml`](template.yaml), [`lambda/handler.py`](lambda/handler.py))
@@ -86,6 +87,7 @@ Paleo Earth/
 │   ├── app.js                  # Application bootstrap, UI wiring, wiki renderer, & continent picking
 │   ├── config.js               # Environment routing, texture paths, continent RGB LUT, & GTS config
 │   ├── globe.js                # Three.js WebGL globe, custom shaders, & LRU texture preloader
+│   ├── regions.js              # Selectable geographic outlines and comparison cards
 │   ├── slider.js               # Timeline scrubber, GTS ribbon builder, & playback loop
 │   ├── timeline.js             # Time windows, navigation steps and date parsing
 │   ├── gauges.js               # SVG arc gauges (desktop) & bar gauges (mobile) for O2/CO2/Temp
@@ -93,6 +95,7 @@ Paleo Earth/
 │   └── tts.js                  # Hybrid static/dynamic Amazon Polly audio playback controller
 ├── data/
 │   ├── keyframes.json          # Period and event anchors, optional climate readings and AI context
+│   ├── regional-events.json    # Sites, visibility windows, mask files, comparison dates and sources
 │   ├── summaries.json          # Concise era & event summaries
 │   └── wiki.json               # Illustrated multi-section encyclopedia articles & image credits
 ├── lambda/
@@ -101,6 +104,7 @@ Paleo Earth/
 ├── textures/
 │   ├── surface/                # Diffuse, normal and roughness JPEGs by time group and quality
 │   ├── borders/                # Political border PNGs in high, medium and low
+│   ├── events/                 # Cropped greyscale outline masks grouped by event
 │   ├── surface_legacy/         # Original JPEGs for offline comparison
 │   ├── rainfall/               # Mean daily precipitation in mm/day
 │   ├── temperature/            # Annual mean surface temperature in degrees Celsius
@@ -119,7 +123,7 @@ Paleo Earth/
 
 The globe loads one base map at a time. Surface, topography, temperature and rainfall share 119 numbered frames per quality tier (4K, 2K and 1K). Each tier adds 242 recent surfaces, 196 topographic maps and 193 maps each for temperature and rainfall. These totals include the 12 [Pliocene dates](texture_generator/PLIOCENE.md) that share the 5 Ma topography. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
 
-The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Borders and legacy surfaces retain their existing quality folders.
+The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Borders and legacy surfaces retain their existing quality folders. The [regional masks](textures/events/) use one resolution across all three tiers. See [how to regenerate them](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma).
 
 See the [staging instructions](texture_generator/README.md#preparing-a-staging-release) for package validation and deployment.
 
@@ -183,7 +187,7 @@ Both `127.0.0.1` and `localhost` use the staging API Gateway endpoint. Set `DEV_
 
 - **Pliocene climate** — Paleo Earth adapts land temperature and rainfall from [PALEO-PGEM-Series](https://zenodo.org/records/21327244) by Holden, Edwards and Rangel ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [Barreto et al., 2023](https://doi.org/10.1111/geb.13683)). The 12 maps average nearby model dates and blend towards the 5 Ma climate. Coastlines and ice-sheet outlines stay fixed.
 - **Additional dates** — Nine [Messinian and early Pliocene snapshots](texture_generator/RECONSTRUCTION.md#last-6-ma) use GPlates and PALEOMAP rotations between the 5 and 10 Ma references. The Caspian region uses a local water outline, an approximation of one sector of the [Eastern Paratethys](https://www.nature.com/articles/s41598-021-91001-z).
-- **Messinian salinity crisis** — The 5.5 Ma map shows one possible Mediterranean shoreline using water levels from model M0 at 5.546 Ma in [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752). The other lake stages and salt beds are illustrative. The [Zanclean flood](https://www.nature.com/articles/s43247-024-01972-w) appears in one slider step. [Chlorine isotope estimates](https://doi.org/10.1038/s41467-024-53781-6) suggest a different drop in water level, especially in the west.
+- **Messinian salinity crisis** — The regional outline follows the Mediterranean basin in the reconstructed terrain and includes both exposed seabed and surviving lakes. The 5.5 Ma map shows one possible Mediterranean shoreline using water levels from model M0 at 5.546 Ma in [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752). The other lake stages and salt beds are illustrative. The [Zanclean flood](https://www.nature.com/articles/s43247-024-01972-w) appears in one slider step. [Chlorine isotope estimates](https://doi.org/10.1038/s41467-024-53781-6) suggest a different drop in water level, especially in the west.
 
 ---
 

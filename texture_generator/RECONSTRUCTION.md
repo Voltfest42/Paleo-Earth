@@ -81,6 +81,12 @@ node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs te
 
 ## Messinian lowstand at 5.5 Ma
 
+On **Last 6 Ma**, the **Regional events** layer outlines the affected Mediterranean from 5.60 through 5.33 Ma. The line follows the basin before drawdown. It encloses exposed shelves and surviving lakes, then the refilled sea at the last step. The [catalogue](../data/regional-events.json) sets this window separately from the historical interval and gives the card an observation for each map. Comparing 6 or 5 Ma keeps the card and camera in place and hides the outline.
+
+After rebuilding any of these maps, run `py -3.14 texture_generator/regional_footprints.py` from the repository root with the 8K bake outputs available. The [exporter](regional_footprints.py) repeats the connectivity calculation and checks the baked land masks. On refilled maps it closes Gibraltar only in the temporary grid used to trace the basin. The six Last 6 Ma views share the 5.5 Ma outline to avoid jitter. The exporter rejects a change affecting over 1% of its area. Deep time can show the 5 Ma map between exact dates, so it has a separate mask for that geography.
+
+The [event textures](../textures/events/messinian/) are cropped greyscale PNGs. Each pixel encodes signed distance from the edge, with two grey levels per 8K grid cell. Values of 128 and above are selectable. The [shader](../js/regions.js) uses the same pixels to draw the line and fade a glow outwards. The halo stays outside the hit area. All quality tiers use the same masks.
+
 The [4K viewer](output/reconstructions/5.5Ma/review.html) opens over the Mediterranean. **Same age without drawdown** (formerly **Before drawdown**) links to the [unmodified 5.5 Ma interpolation](output/reconstructions/background/5.5Ma/review.html) at the same camera angle. For an earlier sea use 6 Ma. In the combined viewer select **5.5 Ma · Messinian lowstand**, enable **Include reference frames** and use the **Mediterranean** camera preset to compare 5, 5.5 and 6 Ma.
 
 The frame represents a lowstand near 5.5 Ma. [García-Castellanos et al. (2025)](https://doi.org/10.1126/sciadv.ads9752), reference run M0 at 5.546 Ma, gives levels of −1,795 m in the west and −1,664 m in the east. Water levels varied over time. Other estimates differ, especially in the west, as illustrated by [the chlorine isotope reconstruction](https://doi.org/10.1038/s41467-024-53781-6). The timing, shoreline and amount of exposed land here are scenario-dependent.

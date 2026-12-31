@@ -1062,4 +1062,184 @@ for (const [q,s,r] of [['low',1,1],['medium',2,1],['high',4,2]]) {
   }
 }
 assert.equal(warnings.length,3);
-console.log('Verified',count,'main frames and recent maps across four map types, three tiers, four time scales, playback, layers and gauges.');
+// Run the optional regional layer against the real catalogue and globe loader.
+// Use the same entry-relative paths on the local site and the release package.
+{
+  const module = new vm.SourceTextModule(read(path.join(js,'regions.js')), {
+    context:ctx, initializeImportMeta(meta) { meta.url = pathToFileURL(path.join(js,'regions.js')).href; }
+  });
+  await module.link(link);
+  await module.evaluate();
+  const {loadSites, maskFor, initRegions} = module.namespace;
+  const load = url => JSON.parse(read(fileURLToPath(url)));
+  // Verify packaged PNGs. Simulate a central hit here, and test the actual
+  // pixels including island holes and the halo in test_messinian.py.
+  const loadMask = url => {
+    const png = fs.readFileSync(path.resolve(site,url));
+    assert.equal(png.toString('ascii',1,4),'PNG');
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    assert.deepEqual([width,height,png[24],png[25]],[1152,576,8,0]);
+    const pixels = new Uint8Array(width*height).fill(127);
+    for(let y=325;y<334;y++) pixels.fill(255,y*width+584,y*width+593);
+    return {width,height,pixels};
+  };
+  const sites = await loadSites(load,loadMask);
+  const basin = sites.find(s => s.event.id === 'messinian');
+  assert.deepEqual(basin.view.comparisons.map(stop=>stop.ma),[6,5.5,5]);
+  assert(basin.event.sources.every(source=>new URL(source.url).protocol === 'https:'));
+  await assert.rejects(loadSites(load,()=>{throw Error('Missing mask');}), /Missing mask/);
+  const low = c.getFrameForMa(5.5);
+  for (const mode of ['surface',...modes]) {
+    for (const step of [10000,1e6]) {
+      for (let tick=500; tick<=600; tick++) {
+        const ma = tick/100;
+        const {frame} = c.texturePlan(ma,mode,step,false);
+        const mask = maskFor(basin,ma,frame,mode);
+        assert.equal(!!mask,tick>=533 && tick<=560,mode+' '+ma+' Ma, step '+step);
+        if (!mask) continue;
+        assert(frame.index === 115 || basin.view.observations[frame.index]);
+        if (step === 10000) assert.equal(mask,basin.byFrame.get(115));
+      }
+    }
+    assert(!maskFor(basin,5.329999,low,mode));
+    assert(!maskFor(basin,5.600001,low,mode));
+    assert(!maskFor(basin,5.5,{...low,index:'5500000bp'},mode));
+    assert(!maskFor(basin,5.5,null,mode));
+  }
+  assert(!maskFor(basin,5.5,low,'unsupported'));
+  assert.notEqual(basin.byFrame.get(115),basin.byFrame.get(2));
+
+  // The actual raycast should give the UV at the centre, not the far side.
+  ctx.document.createElement = () => ({getContext:()=>({clearRect(){}})});
+  const g = new TestGlobe({clientWidth:800,clientHeight:600,appendChild(){}});
+  const camera = g._camera;
+  camera.position.setFromSphericalCoords(2,54*Math.PI/180,106*Math.PI/180);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  const uv = g.surfaceUV(0,0);
+  assert(Math.abs(uv.x - 196/360) < .001 && Math.abs(uv.y - 126/180) < .001);
+  assert.equal(g.surfaceUV(2,2),undefined);
+  const pose = camera.position.clone();
+  let selected, pauses = 0;
+  const part = () => ({
+    ...element(), focus(){ selected=this; this.onFocus?.(); }, getClientRects(){return [1];},
+    addEventListener(name, fn) { this[name==='focus' ? 'onFocus' : name]=fn; },
+    getBoundingClientRect(){return {width:800,height:600,left:0,top:0};},
+    append(...items) {
+      for (const item of items) if(typeof item==='object') item.remove=()=>this.children.splice(this.children.indexOf(item),1);
+      this.children.push(...items);
+    }
+  });
+  const controls = {};
+  ctx.document = {...part(), querySelector:()=>null, createElement:part, getElementById(id) {
+    assert(html.includes('id="'+id+'"'),id);
+    return controls[id] ??= {...part(),id,hidden:true};
+  }};
+  ctx.ResizeObserver = class {observe(){}};
+  g._renderer.domElement = part();
+  g._controls = {};
+  g._idleRotation = true;
+  const slider = {currentMa:5.5,pause(){pauses++;},setMa(ma,step=10000) {
+    this.currentMa = ma;
+    const job = g.setMa(ma,'direct',step);
+    controls.appContainer.machange();
+    return job;
+  }};
+  await g.setMa(5.5,'direct',10000);
+  const texture = g._globeMaterial.map;
+  let offline = true;
+  const layer = initRegions({globe:g,slider,loadMask,clearContinent(){},loadJSON(url) {
+    if (offline) throw Error('Offline');
+    return load(url);
+  }});
+  const {showRegions:toggle,regionalCard:card,regionalSites:buttons,regionalDock:dock} = controls;
+  const enable = on => {toggle.checked=on;return toggle.change();};
+  await enable(true);
+  assert(controls.regionStatus.textContent.includes('unavailable'));
+  assert.equal(g._globe.children.length,0);
+  assert.equal(g._globeMaterial.map,texture);
+  offline = false;
+  await enable(false);
+  const loading = enable(true);
+  await enable(false);
+  await loading;
+  assert.equal(g._globe.children.length,0);
+  await enable(true);
+  assert.equal(g._globe.children.length,1);
+  assert.equal(buttons.children.length,1);
+  assert.equal(pauses,0);
+  const shader = g._globe.children[0].material;
+  assert(shader.isShaderMaterial);
+  assert(!layer.hover({x:uv.x+.01,y:uv.y},{})); // outer glow
+  assert(layer.hover(uv,{clientX:400,clientY:300,pointerType:'mouse'}));
+  assert.equal(shader.uniforms.emphasis.value,1);
+  assert.equal(controls.regionTooltip.hidden,false);
+  assert(!layer.hover(null,{}));
+  assert.equal(shader.uniforms.emphasis.value,0);
+  assert.equal(controls.regionTooltip.hidden,true);
+  const tap = {pointerType:'touch',pointerId:1,button:0,clientX:400,clientY:300};
+  const other = {...tap,pointerId:2};
+  const canvas = g.canvas;
+  canvas.pointerdown(tap);canvas.pointermove({...tap,clientX:411});canvas.pointerup(tap);
+  canvas.pointerdown(tap);canvas.pointerdown(other);canvas.pointerup(other);canvas.pointerup(tap);
+  canvas.pointerdown(tap);canvas.pointercancel(tap);canvas.pointerup(tap);
+  assert.equal(pauses,0);
+  assert(card.hidden);
+  canvas.pointerdown(tap);canvas.pointerup(tap);
+  assert.equal(pauses,1);
+  assert(!card.hidden);
+  assert.equal(g._controls.autoRotate,false);
+  assert.equal(selected,controls.regionClose);
+  controls.regionExpand.click();
+  assert(controls.regionDetails.hidden);
+  await controls.regionComparisons.children[0].click();
+  assert.equal(g.displayedMa,6);
+  assert.equal(g._globe.children.length,0);
+  assert(!card.hidden && !dock.hidden);
+  await controls.regionComparisons.children[1].click();
+  assert.equal(g._globe.children.length,1);
+  assert(pose.equals(camera.position));
+  defer = true;
+  const change = g.setMapMode('rainfall');
+  assert.equal(g._globe.children.length,0);
+  assert(!card.hidden);
+  await enable(false);
+  defer = false;
+  for(const resolve of pending.splice(0))resolve();
+  await change;
+  assert(dock.hidden && card.hidden && g._controls.autoRotate);
+  assert.equal(g._globe.children.length,0);
+  await enable(true);
+  buttons.children[0].click();
+  controls.regionClose.click();
+  assert.equal(selected,buttons.children[0]);
+  assert(card.hidden);
+  buttons.children[0].click();
+  const outline = g._globe.children[0];
+  defer = true;
+  const changing = slider.setMa(5.44);
+  assert.equal(g._globe.children[0],outline);
+  defer = false;
+  for(const resolve of pending.splice(0))resolve();
+  await changing;
+  assert.equal(controls.regionObservation.textContent,basin.view.observations[125]);
+  for (let tick=560;tick>=533;tick--) {
+    await slider.setMa(tick/100);
+    assert(!dock.hidden && !card.hidden);
+    assert.equal(g._globe.children[0],outline);
+    assert(controls.regionObservation.textContent);
+    assert.equal(controls.regionComparisons.children[1]['aria-pressed'],String(g.displayedFrame.index===115));
+  }
+  assert.equal(controls.regionObservation.textContent,basin.view.observations[123]);
+  await slider.setMa(5.32);
+  assert(dock.hidden && card.hidden);
+  assert.equal(g._globe.children.length,0);
+  await slider.setMa(5.55,1e6);
+  buttons.children[0].click();
+  assert.equal(controls.regionObservation.textContent,basin.view.observations[2]);
+  await slider.setMa(5.61);
+  assert(dock.hidden && card.hidden);
+  assert.equal(g._globe.children.length,0);
+  assert.equal(warnings.length,4); // includes the intentional offline request
+}
+console.log('Verified',count,'main frames and recent maps across four map types, three tiers, four time scales, playback, layers, regional events and gauges.');

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "messinian",
+    "title": "Messinian salinity crisis",
+    "place": "Mediterranean",
+    "intervalMa": [5.33, 5.97],
+    "ma": 5.5,
+    "scale": "Last 6 Ma",
+    "chapter": null,
+    "summary": "As less Atlantic water reached the Mediterranean, evaporation concentrated the salt. Water levels fell, leaving thick salt deposits on the seabed.",
+    "uncertainty": "The low-water map shows one possible shoreline. Scientists still debate how far the water fell in each basin.",
+    "views": [
+      {
+        "visibleMa": [5.33, 5.6],
+        "maps": ["surface", "topography", "temperature", "rainfall"],
+        "gridWidth": 8192,
+        "origin": [3872, 900],
+        "masks": [
+          {"file": "basin_115.png", "frames": [115, 127, 126, 125, 124, 123]},
+          {"file": "basin_2.png", "frames": [2]}
+        ],
+        "observations": {
+          "127": "The sea is starting to retreat. Look for exposed shallows along the Adriatic coast.",
+          "126": "More seabed is exposed around Sicily as the Mediterranean shrinks.",
+          "125": "Water has risen again in parts of the basin. Compare these lakes with the lower water at 5.5 Ma.",
+          "124": "The lakes have fallen again. The Atlantic is still cut off in this reconstruction.",
+          "123": "Atlantic water has returned. The glow marks the basin affected by the crisis, now filled with seawater.",
+          "2": "Deep time shows the 5 Ma sea here. Switch to Last 6 Ma to see the changing shoreline at this date."
+        },
+        "target": {"lat": 37, "lon": 16},
+        "comparisons": [
+          {"ma": 6, "label": "Earlier sea", "note": "Before the crisis, seawater covered the shelves around Sicily and much of the Adriatic."},
+          {"ma": 5.5, "label": "Low water", "note": "Look for exposed seabed around the surviving lakes. On the surface map, it appears as pale bands."},
+          {"ma": 5, "label": "Later sea", "note": "Atlantic water flooded back around 5.33 million years ago. The shelves around Sicily are underwater again."}
+        ]
+      }
+    ],
+    "sources": [
+      {"label": "Water levels", "url": "https://doi.org/10.1126/sciadv.ads9752"},
+      {"label": "Salt deposits", "url": "https://www.nature.com/articles/s41467-024-53781-6"},
+      {"label": "Refilling", "url": "https://www.nature.com/articles/s43247-024-01972-w"}
+    ]
+  }
+]

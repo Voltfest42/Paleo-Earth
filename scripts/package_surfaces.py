@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from PIL import Image
 
-from texture_layout import CONTINENTS, BORDERS, SURFACE, DIFFUSE_MAPS, texture_layout
+from texture_layout import CONTINENTS, BORDERS, SURFACE, DIFFUSE_MAPS, EVENTS, texture_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "scratch/staging-release"
@@ -29,7 +29,7 @@ def copy(src, dest, expected):
 
 def build():
     expected = texture_layout()
-    actual = {p.relative_to(ROOT).as_posix() for group in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS)
+    actual = {p.relative_to(ROOT).as_posix() for group in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS, EVENTS)
               for p in (ROOT / group).rglob("*") if p.is_file() and p.name != ".gitkeep"}
     if expected.keys() != actual:
         raise ValueError(f"Missing or unexpected filenames: {expected.keys() ^ actual}")
@@ -41,11 +41,12 @@ def build():
                 raise ValueError(f"Incorrect {fmt} format or size at {path}")
             im.load()
         hashes[name] = digest(path)
-    print(f"Verified {len(hashes)} textures across the surface, thematic maps, borders and continents", flush=True)
+    print(f"Verified {len(hashes)} textures across the surface, thematic maps, borders, continents and events", flush=True)
 
     files = [*sorted((ROOT / "js").glob("*.js")), ROOT / "data/frames.json", ROOT / "data/summaries.json",
              ROOT / "data/recent-frames.json", ROOT / "data/recent-gauges.json", ROOT / "data/wiki.json",
              ROOT / "data/climate.json", ROOT / "data/keyframes.json",
+             ROOT / "data/regional-events.json",
              ROOT / "data/topography.json", ROOT / "data/climate-maps.json", ROOT / "images/map-types.jpg", ROOT / "style.css"]
     index = (ROOT / "index.html").read_bytes()
     meta = {p.relative_to(ROOT).as_posix(): digest(p) for p in files}

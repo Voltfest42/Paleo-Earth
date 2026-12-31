@@ -362,6 +362,184 @@ html, body {
 .view-options label:has(input:focus-visible), .view-trigger:focus-visible,
 .globe-utilities button:focus-visible { outline: 2px solid #91d8ff; outline-offset: -2px; }
 
+/* Regional events share the globe pane in split view and fullscreen. */
+#regionStatus {
+  padding: 8px 10px 6px;
+  color: #b6c8df;
+  line-height: 1.45;
+}
+#regionalDock, #regionTooltip {
+  position: absolute;
+  color: #f2f6fc;
+  font-size: 13px;
+  line-height: 1.46;
+  --gold: #ffd180;
+}
+#regionalDock {
+  --edge: 14px;
+  --bottom: var(--gauge-space, var(--edge));
+  left: var(--edge);
+  bottom: var(--bottom);
+  z-index: 9;
+  width: min(348px, 100% - 78px);
+  pointer-events: none;
+}
+#regionalDock button { font: inherit; color: inherit; cursor: pointer; }
+#regionalDock :is(button, a):focus-visible {
+  outline: 2px solid #fff4ca;
+  outline-offset: -2px;
+}
+#regionalSites button, #regionalCard, #regionTooltip {
+  background: rgba(12, 20, 32, .96);
+  border: 1px solid #e7ae585c;
+  box-shadow: 0 6px 26px #0007;
+  pointer-events: auto;
+}
+#regionalSites button, #regionTooltip {
+  padding: 9px 13px;
+  border-radius: 22px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold);
+}
+#regionalSites button::before, #regionPlace::before {
+  content: '';
+  display: inline-block;
+  vertical-align: 0;
+  width: 7px;
+  height: 7px;
+  border: 2px solid #ffc356;
+  border-radius: 50%;
+  margin-right: 8px;
+  box-shadow: 0 0 8px #ffbc4333;
+}
+#regionalSites button:hover { background: #29261f; border-color: var(--gold); }
+#regionTooltip { pointer-events: none; z-index: 13; max-width: calc(100% - 12px); }
+#regionalCard:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#regionalCard {
+  position: relative;
+  padding: 16px;
+  max-height: min(480px, 100cqh - var(--bottom) - 62px);
+  border-radius: 16px;
+  overflow: auto;
+}
+#regionDetails {
+  min-height: 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#regionPlace {
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  padding-right: 64px;
+}
+#regionPlace::before { vertical-align: -1px; }
+#regionTitle {
+  margin: 4px 48px 12px 0;
+  font-size: 18px;
+  line-height: 1.22;
+  letter-spacing: -.025em;
+}
+.region-actions {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+}
+#regionalCard .region-actions button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #becddf;
+}
+.region-actions svg { width: 20px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+#regionExpand[aria-expanded="false"] svg { transform: rotate(180deg); }
+#regionalCard:has(#regionDetails[hidden]) #regionPlace { display: none; }
+#regionalCard:has(#regionDetails[hidden]) #regionTitle { font-size: 15px; margin: 1px 65px 10px 0; }
+#regionComparisons { display: flex; gap: 5px; }
+#regionComparisons button {
+  flex: 1;
+  background: #182638;
+  border: 1px solid #34465c;
+  color: #b7cade;
+  padding: 5px 2px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+#regionComparisons strong { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+#regionalCard .region-actions button:hover, #regionComparisons button:hover { background: #293d54; color: white; }
+#regionComparisons button[aria-pressed="true"] { border-color: #eab355; color: var(--gold); background: #362d20; }
+#regionalCard p { margin: 9px 0 0; }
+#regionStory { color: #c9d6e8; }
+#regionCaveat, #regionSources { font-size: 12px; color: #a4b8ce; }
+#regionSources {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  border-top: 1px solid #ffffff1a;
+  padding-top: 10px;
+}
+#regionSources a { color: #96d9ff; text-underline-offset: 3px; }
+#globeContainer:has(.climate-gauges:not([hidden])) { --gauge-space: min(128px, 32cqh); }
+#globeContainer:has(#regionalDock:not([hidden])) .map-key {
+  max-height: max(36px, 100% - var(--dock-height, 0px) - var(--gauge-space, 14px) - 22px);
+  overflow: auto;
+}
+@container globe (max-height: 540px) or (max-width: 520px) {
+  #regionalDock { --edge: 8px; width: min(330px, 100% - 60px); font-size: 12px; }
+  #regionalCard { padding: 12px; border-radius: 12px; max-height: min(60cqh, 100cqh - var(--bottom) - 46px); }
+  #regionTitle { font-size: 16px; margin: 3px 54px 9px 0; }
+  #regionPlace { font-size: 10px; }
+  #regionalSites button { font-size: 11px; }
+}
+@container globe (max-width: 525px) {
+  .globe-viewport-controls:has(~ #regionalDock:not([hidden])) {
+    --control-width: 36px;
+    --step: 44px;
+  }
+  .globe-viewport-controls:has(~ #regionalDock:not([hidden])) .view-trigger { position: relative; justify-content: center; padding: 0; }
+  .globe-viewport-controls:has(~ #regionalDock:not([hidden])) .view-trigger span:first-of-type {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .globe-viewport-controls:has(~ #regionalDock:not([hidden])) .view-trigger::after { display: none; }
+  .globe-viewport-controls:has(~ #regionalDock:not([hidden])) .view-count { position: absolute; right: -4px; top: -4px; }
+}
+@media (max-width: 768px) {
+  #globeContainer:has(.climate-gauges:not([hidden])) { --gauge-space: min(92px, 30cqh); }
+  @container globe (max-height: 430px) {
+    #globeContainer:has(#regionalDock:not([hidden])) .climate-gauges {
+      flex-direction: row;
+      justify-content: flex-start;
+      padding: 0 6px 6px;
+    }
+    #globeContainer:has(#regionalDock:not([hidden])) .gauge-wrap { flex: none; }
+    #globeContainer:has(#regionalDock:not([hidden])) .bar-track { display: none; }
+    #globeContainer:has(#regionalDock:not([hidden])) :is(.bar-value, .bar-label) { width: auto; }
+    #globeContainer:has(.climate-gauges:not([hidden])) :is(#regionalDock, .map-key) { --gauge-space: 34px; }
+    #regionalCard { max-height: min(max(180px, 60cqh), 100cqh - var(--bottom) - 50px); }
+  }
+}
+@container globe (max-width: 355px) {
+  #regionPlace { font-size: 9px; letter-spacing: 0; }
+  #regionTitle { font-size: 15px; }
+  #regionalCard { padding: 10px; }
+  #regionalCard:has(#regionDetails[hidden]) #regionTitle { font-size: 14px; }
+  #regionComparisons button { font-size: 10px; }
+}
+
 .map-options:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
