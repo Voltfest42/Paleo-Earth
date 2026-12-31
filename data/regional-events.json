@@ -27,7 +27,7 @@
           "123": "Atlantic water has returned. The glow marks the basin affected by the crisis, now filled with seawater.",
           "2": "Deep time shows the 5 Ma sea here. Switch to Last 6 Ma to see the changing shoreline at this date."
         },
-        "target": {"lat": 37, "lon": 16},
+        "target": {"lat": 37, "lon": 16, "distance": 2.45},
         "comparisons": [
           {"ma": 6, "label": "Earlier sea", "note": "Before the crisis, seawater covered the shelves around Sicily and much of the Adriatic."},
           {"ma": 5.5, "label": "Low water", "note": "Look for exposed seabed around the surviving lakes. On the surface map, it appears as pale bands."},
@@ -39,6 +39,78 @@
       {"label": "Water levels", "url": "https://doi.org/10.1126/sciadv.ads9752"},
       {"label": "Salt deposits", "url": "https://www.nature.com/articles/s41467-024-53781-6"},
       {"label": "Refilling", "url": "https://www.nature.com/articles/s43247-024-01972-w"}
+    ]
+  },
+  {
+    "id": "bering",
+    "title": "Bering land bridge",
+    "place": "Beringia",
+    "ma": 0.021,
+    "scale": "Last 100 ka",
+    "chapter": "last_glacial_maximum",
+    "summary": "At the Last Glacial Maximum, vast ice sheets held water that would otherwise have been in the ocean. Lower seas exposed a broad plain where animals could move between Asia and North America.",
+    "uncertainty": "Shallow water may have crossed the bridge as early as 13,000 years ago. The maps show the main flooding, when a deeper channel opened.",
+    "views": [
+      {
+        "visibleMa": [0.01, 0.021],
+        "maps": ["surface", "topography", "temperature", "rainfall"],
+        "gridWidth": 8192,
+        "origin": [7800, 272],
+        "masks": [
+          {"file": "shelf_110.png", "frames": [110]},
+          {"file": "shelf_21000bp.png", "frames": ["21000bp"]},
+          {"file": "shelf_20500bp.png", "frames": ["20500bp"], "observation": "shelf"},
+          {"file": "shelf_20000bp.png", "frames": ["20000bp"], "observation": "shelf"},
+          {"file": "shelf_19500bp.png", "frames": ["19500bp"], "observation": "shelf"},
+          {"file": "shelf_19000bp.png", "frames": ["19000bp"], "observation": "shelf"},
+          {"file": "shelf_18500bp.png", "frames": ["18500bp"], "observation": "shelf"},
+          {"file": "shelf_18000bp.png", "frames": ["18000bp"], "observation": "shelf"},
+          {"file": "shelf_17500bp.png", "frames": ["17500bp"], "observation": "shelf"},
+          {"file": "shelf_17000bp.png", "frames": ["17000bp"], "observation": "shelf"},
+          {"file": "shelf_16500bp.png", "frames": ["16500bp"], "observation": "shelf"},
+          {"file": "shelf_16000bp.png", "frames": ["16000bp"], "observation": "shelf"},
+          {"file": "shelf_15500bp.png", "frames": ["15500bp"], "observation": "shelf"},
+          {"file": "shelf_15000bp.png", "frames": ["15000bp"], "observation": "shelf"},
+          {"file": "shelf_14750bp.png", "frames": ["14750bp"], "observation": "retreat"},
+          {"file": "shelf_14500bp.png", "frames": ["14500bp"], "observation": "retreat"},
+          {"file": "shelf_14250bp.png", "frames": ["14250bp"], "observation": "retreat"},
+          {"file": "shelf_14000bp.png", "frames": ["14000bp"], "observation": "retreat"},
+          {"file": "shelf_13750bp.png", "frames": ["13750bp"], "observation": "retreat"},
+          {"file": "shelf_13500bp.png", "frames": ["13500bp"], "observation": "retreat"},
+          {"file": "shelf_13250bp.png", "frames": ["13250bp"], "observation": "retreat"},
+          {"file": "shelf_13000bp.png", "frames": ["13000bp"], "observation": "retreat"},
+          {"file": "shelf_12750bp.png", "frames": ["12750bp"], "observation": "retreat"},
+          {"file": "shelf_12500bp.png", "frames": ["12500bp"], "observation": "retreat"},
+          {"file": "shelf_12250bp.png", "frames": ["12250bp"], "observation": "retreat"},
+          {"file": "shelf_12000bp.png", "frames": ["12000bp"], "observation": "retreat"},
+          {"file": "shelf_11750bp.png", "frames": ["11750bp"], "observation": "last"},
+          {"file": "shelf_11500bp.png", "frames": ["11500bp"], "observation": "split"},
+          {"file": "shelf_11250bp.png", "frames": ["11250bp"], "observation": "shores"},
+          {"file": "shelf_11000bp.png", "frames": ["11000bp"]},
+          {"file": "shelf_10750bp.png", "frames": ["10750bp"], "observation": "shores"},
+          {"file": "shelf_10500bp.png", "frames": ["10500bp"], "observation": "shores"},
+          {"file": "shelf_10250bp.png", "frames": ["10250bp"], "observation": "shores"},
+          {"file": "shelf_10000bp.png", "frames": ["10000bp"], "observation": "shores"}
+        ],
+        "observations": {
+          "shelf": "The sea is rising, but a broad plain still connects the two continents. Follow its southern edge as the water advances.",
+          "retreat": "Water advances from the north and south. Look for the shrinking strip of land between Siberia and Alaska.",
+          "last": "This is the last map in the sequence with an unbroken land crossing. Look for a narrow neck between the two coasts.",
+          "split": "At 11.5 ka the two shores first separate in this reconstruction. Water now connects the Pacific and Arctic oceans.",
+          "shores": "The two outlines follow the Siberian and Alaskan shores. The gap between them is the Bering Strait."
+        },
+        "target": {"lat": 65, "lon": -169, "distance": 1.95},
+        "comparisons": [
+          {"ma": 0.021, "label": "Land bridge", "note": "Trace the continuous land from Siberia to Alaska. The highlighted plain is underwater today."},
+          {"ma": 0.011, "label": "Two shores", "scale": "Last 100 ka", "note": "The Bering Strait has opened. The outlines now trace separate shores in Siberia and Alaska."},
+          {"ma": 0, "label": "Open strait", "note": "As the ice sheets melted, the sea rose. The Bering Strait now separates Alaska and Siberia."}
+        ]
+      }
+    ],
+    "sources": [
+      {"label": "Glacial geology", "url": "https://www.usgs.gov/geology-and-ecology-of-national-parks/geology-bering-land-bridge-national-preserve"},
+      {"label": "Flooding", "url": "https://doi.org/10.1126/sciadv.aay2935"},
+      {"label": "Sediment cores", "url": "https://cp.copernicus.org/articles/13/991/2017/"}
     ]
   }
 ]

@@ -70,9 +70,12 @@ def texture_layout(frames=None):
         # Cropped distance fields shared across all three quality tiers.
         for frame in (115, 2):
             files[f"{EVENTS}/messinian/basin_{frame}.png"] = ("PNG", "L", 1152)
+        files[f"{EVENTS}/bering/shelf_110.png"] = ("PNG", "L", 1280)
         for year in pliocene_years():
             files.update(pliocene_files(year))
         for year in recent_years():
+            if 10000 <= year <= 21000:
+                files[f"{EVENTS}/bering/shelf_{year}bp.png"] = ("PNG", "L", 1280)
             files.update(surface_files(RECENT, f"{year:05d}bp"))
             files.update(continent_files(f"{year:05d}bp", "recent"))
         for mode, years in map_years().items():

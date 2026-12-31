@@ -547,6 +547,7 @@ export class Globe {
     // Temporarily keep local texture comparisons still, including after a drag.
     this._idleRotation = !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
     this._controls.autoRotate = this._idleRotation;
+    this._controls.addEventListener('start', () => this.cancelFocus());
     if (!this._idleRotation) return;
     this._controls.autoRotateSpeed  = 0.4;
 
@@ -569,6 +570,39 @@ export class Globe {
   holdRotation(held) {
     this._rotationHeld = held;
     this._controls.autoRotate = this._idleRotation && !held && !this._interacting;
+  }
+
+  // Only an explicit event-list choice moves the camera. Interpolate the
+  // shortest longitude arc so even a jump across the date line stays upright.
+  focusRegion({lat, lon, distance}, compact) {
+    const camera = this._camera;
+    const from = new THREE.Spherical().setFromVector3(camera.position);
+    const radians = THREE.MathUtils.degToRad;
+    const turn = radians(lon + 90) - from.theta;
+    const height = this._container.clientHeight;
+    const fit = Math.max(1, 1 / camera.aspect, 290 / height);
+    const radius = Math.min(this._controls.maxDistance, 1 + (distance - 1) * fit);
+    // Leave room for the collapsed card below the site on small globes.
+    const lift = compact ? Math.min(12, (radius - 1) * (height < 310 ? 6.5 : 5)) : 0;
+    this._focus = {
+      from, radius, turn: Math.atan2(Math.sin(turn), Math.cos(turn)),
+      phi: radians(90 - lat + lift), start: performance.now()
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.finishFocus();
+  }
+
+  cancelFocus() { this._focus = null; }
+  finishFocus() { this._advanceFocus(Infinity); }
+
+  _advanceFocus(now) {
+    if (!this._focus) return;
+    const {from, radius, turn, phi, start} = this._focus;
+    const t = THREE.MathUtils.smoothstep(now - start, 0, 750);
+    this._camera.position.setFromSphericalCoords(
+      THREE.MathUtils.lerp(from.radius, radius, t),
+      THREE.MathUtils.lerp(from.phi, phi, t), from.theta + turn * t);
+    this._camera.lookAt(0, 0, 0);
+    if (t === 1) this.cancelFocus();
   }
 
   // ── Resize handler ────────────────────────────────────────────────────
@@ -611,6 +645,7 @@ export class Globe {
     }
 
     this._controls.update();
+    this._advanceFocus(performance.now());
     this._renderer.render(this._scene, this._camera);
   }
 

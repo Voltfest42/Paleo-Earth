@@ -4,6 +4,16 @@ In **Deep time**, the numbered 21 ka event uses the reconstruction described bel
 
 Click the displayed age and enter `21 ka` to jump to 21,000 years ago. Enter `0` to return to today. On Deep time, focus the slider at Today and press the left arrow once for the glacial maximum and again for 1 Ma. Playback runs continuously and can skip the exact 21 ka frame on coarser scales.
 
+## Bering land bridge
+
+In **Layers → Regional events → Browse events**, choose **Bering land bridge**. Compare **21 ka**, **11 ka** and **Today** from the same camera angle. For the fullest sequence, scrub **Surface** on **Last 100 ka** from 21 to 10 ka. Deep time has its own 21 ka reconstruction and no intermediate maps here. At 21 ka the [card](../data/regional-events.json) links to the Last Glacial Maximum article.
+
+**When did the strait open?** The last connected surface in this sequence is 11.75 ka. The first separated shores appear on the 11.5 ka map. [Pico et al. (2020)](https://doi.org/10.1126/sciadv.aay2935) suggest a shallow connection around 13 ka, followed by deeper flooding around 11.5 ka. [Jakobsson et al. (2017)](https://cp.copernicus.org/articles/13/991/2017/) find evidence of Pacific water in Herald Canyon around 11 ka. The [recent maps](RECENT_MAPS.md) use a global sea-level curve and fixed bedrock. They illustrate the main flooding and cannot date the earliest tidal passage. The selected age can fall between reconstructions. At 11.5 ka on Last 100 ka, temperature and rainfall use the 12 ka coast and outline, then switch to the 11 ka pair on the next younger tick.
+
+The [exporter](regional_footprints.py) starts with the connected shelf exposed at 21 ka and underwater today. It limits the illustration to the crossing. As the shelf floods, the inland edge includes a narrow strip of each mainland so the facing shores stay visible. The dated land mask determines the seaward edge and the split. Detached islands are omitted from the highlight. Both sides open the same card.
+
+Run `py -3.14 texture_generator/regional_footprints.py --event bering` with the 8K land masks in `output/timeline/{0.021Ma,0Ma}` and `output/recent/surfaces/8192/` for Today and all 33 dates from 21 through 10 ka. The [distance masks](../textures/events/bering/) wrap across 180° longitude. Rendering and picking share the same mask across quality settings. The layer loads masks on demand and keeps up to three per site. [Tests](test_bering.py) check each outline against the shipped continent map and verify both sides of the strait.
+
 ## Rebuild locally
 
 Use the generator's [working data and Python environment](README.md) and run these commands from the repository root.

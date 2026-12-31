@@ -586,6 +586,21 @@ slider.play();
 tick(slider._lastPlayTimestamp+500);
 assert.equal(slider.currentMa,11);
 slider.pause();
+// The catalogue must not introduce a hold in either direction. On a
+// recent scale, land exactly on each pilot and continue through it.
+for (const [index,age] of [[1,5.5],[3,.021]]) for (const dir of [-1,1]) {
+  const delta = dir * SCALES[index].stepYears / 1e6;
+  slider.setMa(age - delta,index);
+  slider.play(dir);
+  const start = slider._lastPlayTimestamp;
+  const dt = Math.abs(delta) / slider._range.span * slider._playDurationSec * 1000;
+  tick(start + dt);
+  assert.equal(slider.currentMa,age);
+  tick(start + 2 * dt);
+  assert(Math.abs(slider.currentMa - age - delta)<1e-8);
+  slider.pause();
+}
+slider.reset();
 for (const [age, context] of [[.0117,'holocene'],[.0118,'late_pleistocene'],[.129,'late_pleistocene'],
                               [.13,'mid_pleistocene'],[.774,'mid_pleistocene'],[1,'early_quaternary']]) {
   assert.equal(recentContext(age),context);
@@ -1070,24 +1085,57 @@ assert.equal(warnings.length,3);
   });
   await module.link(link);
   await module.evaluate();
-  const {loadSites, maskFor, initRegions} = module.namespace;
+  const {loadSites, maskFor, groupSites, initRegions} = module.namespace;
+  const {SCALES} = deps['./timeline.js'].namespace;
   const load = url => JSON.parse(read(fileURLToPath(url)));
   // Verify packaged PNGs. Simulate a central hit here, and test the actual
-  // pixels including island holes and the halo in test_messinian.py.
+  // pixels in test_messinian.py and test_bering.py.
   const loadMask = url => {
     const png = fs.readFileSync(path.resolve(site,url));
     assert.equal(png.toString('ascii',1,4),'PNG');
     const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
-    assert.deepEqual([width,height,png[24],png[25]],[1152,576,8,0]);
+    const bering = url.includes('/bering/');
+    assert.deepEqual([width,height,png[24],png[25]],bering?[1280,640,8,0]:[1152,576,8,0]);
     const pixels = new Uint8Array(width*height).fill(127);
-    for(let y=325;y<334;y++) pixels.fill(255,y*width+584,y*width+593);
+    if (bering) {
+      for(let y=290;y<328;y++) pixels.fill(255,y*width+386,y*width+648);
+    } else for(let y=325;y<334;y++) pixels.fill(255,y*width+584,y*width+593);
     return {width,height,pixels};
   };
-  const sites = await loadSites(load,loadMask);
+  const sites = await loadSites(load);
+  for (const {event,view} of sites) {
+    for (const spec of view.masks) loadMask('textures/events/'+event.id+'/'+spec.file);
+  }
   const basin = sites.find(s => s.event.id === 'messinian');
+  const bridge = sites.find(s => s.event.id === 'bering');
+  const lgm = data('keyframes').find(k=>k.id===bridge.event.chapter);
+  assert.equal(lgm.ma,.021);
+  assert(data('wiki')[lgm.id]);
+  assert(data('summaries')[lgm.id]);
+  const groups = groupSites([bridge,basin,{...bridge}]);
+  assert.equal(groups[0][0],5.5);
+  assert.equal(groups[1][1].length,2);
+  assert.notEqual(bridge.byFrame.get(110),bridge.byFrame.get('21000bp'));
+  for (const mode of ['surface',...modes]) for (const scale of SCALES) {
+    const {frame} = c.texturePlan(.021,mode,scale.stepYears,false);
+    assert.equal(frame.index,scale.stepYears===1e6 ? 110 : '21000bp');
+    assert(maskFor(bridge,.021,frame,mode));
+    assert(!maskFor(bridge,.0211,frame,mode));
+    assert(!maskFor(bridge,.0099,frame,mode));
+    assert(!maskFor(bridge,.021,c.getFrameForMa(0),mode));
+    for (const ma of deps['./timeline.js'].namespace.timeWindow(scale).stops) {
+      if (ma < .009 || ma > .022) continue;
+      const sample = c.texturePlan(ma,mode,scale.stepYears,false).frame;
+      const spec = maskFor(bridge,ma,sample,mode);
+      assert.equal(!!spec, ma>=.01 && ma<=.021, mode+' '+ma+' Ma, '+scale.label);
+      if (!spec) continue;
+      assert.equal(spec.file,'shelf_'+sample.index+'.png');
+      assert(bridge.view.observations[spec.observation] || bridge.view.comparisons.some(s=>s.ma===sample.ma));
+    }
+  }
   assert.deepEqual(basin.view.comparisons.map(stop=>stop.ma),[6,5.5,5]);
   assert(basin.event.sources.every(source=>new URL(source.url).protocol === 'https:'));
-  await assert.rejects(loadSites(load,()=>{throw Error('Missing mask');}), /Missing mask/);
+  await assert.rejects(loadSites(()=>[{views:[{masks:[{frames:[1,1]}]}]}]), /Duplicate regional mask/);
   const low = c.getFrameForMa(5.5);
   for (const mode of ['surface',...modes]) {
     for (const step of [10000,1e6]) {
@@ -1137,18 +1185,30 @@ assert.equal(warnings.length,3);
   }};
   ctx.ResizeObserver = class {observe(){}};
   g._renderer.domElement = part();
-  g._controls = {};
+  g._controls = {maxDistance:6};
   g._idleRotation = true;
-  const slider = {currentMa:5.5,pause(){pauses++;},setMa(ma,step=10000) {
+  ctx.window.matchMedia = () => ({matches:true});
+  let jumps=0, articleVisits=0;
+  const slider = {currentMa:5.5,scaleIndex:1,pause(){pauses++;},setMa(ma,index=this.scaleIndex) {
     this.currentMa = ma;
-    const job = g.setMa(ma,'direct',step);
+    this.scaleIndex = index;
+    this.activeKeyframe = ma === .021 ? lgm : null;
+    jumps++;
+    const job = g.setMa(ma,'direct',SCALES[index].stepYears);
     controls.appContainer.machange();
-    return job;
+    return this.last = job;
   }};
   await g.setMa(5.5,'direct',10000);
   const texture = g._globeMaterial.map;
   let offline = true;
-  const layer = initRegions({globe:g,slider,loadMask,clearContinent(){},loadJSON(url) {
+  const maskLoads = [];
+  let delayedMask;
+  const layer = initRegions({globe:g,slider,keyframes:data('keyframes'),loadMask(url) {
+    maskLoads.push(url);
+    if (offline) return Promise.reject(Error('Missing mask'));
+    if(url.endsWith('shelf_14250bp.png')) return new Promise(resolve=>{delayedMask=()=>resolve(loadMask(url));});
+    return loadMask(url);
+  },clearContinent(){},openChapter(){articleVisits++;},loadJSON(url) {
     if (offline) throw Error('Offline');
     return load(url);
   }});
@@ -1166,6 +1226,7 @@ assert.equal(warnings.length,3);
   assert.equal(g._globe.children.length,0);
   await enable(true);
   assert.equal(g._globe.children.length,1);
+  assert.deepEqual(maskLoads,['textures/events/messinian/basin_115.png']);
   assert.equal(buttons.children.length,1);
   assert.equal(pauses,0);
   const shader = g._globe.children[0].material;
@@ -1234,12 +1295,149 @@ assert.equal(warnings.length,3);
   await slider.setMa(5.32);
   assert(dock.hidden && card.hidden);
   assert.equal(g._globe.children.length,0);
-  await slider.setMa(5.55,1e6);
+  await slider.setMa(5.55,0);
   buttons.children[0].click();
   assert.equal(controls.regionObservation.textContent,basin.view.observations[2]);
   await slider.setMa(5.61);
   assert(dock.hidden && card.hidden);
   assert.equal(g._globe.children.length,0);
-  assert.equal(warnings.length,4); // includes the intentional offline request
+  const {browseRegions:browse,regionHere:here,regionAll:all,regionChapter:chapter}=controls;
+  function choose(index) {
+    browse.click();
+    assert(!controls.regionBrowser.hidden);
+    all.children[index].children[0].click();
+    controls.layerOptions.menuclose();
+    assert(controls.regionBrowser.hidden);
+    return slider.last;
+  }
+  assert(!browse.hidden);
+  controls.globeContainer.clientWidth=390;
+  controls.globeContainer.clientHeight=380;
+  controls.mapLegend.open=true;
+  for (const from of [2,3]) {
+    await slider.setMa(0,from);
+    await choose(0);
+    assert.equal(here.children[0].textContent,'No events at this date.');
+    assert.equal(slider.scaleIndex,1);
+    assert.equal(g.displayedMa,5.5);
+    assert(!card.hidden && chapter.hidden);
+    assert(!controls.mapLegend.open && controls.regionDetails.hidden);
+    assert.equal(g.mapMode,'rainfall');
+    controls.regionClose.click();
+    assert(controls.mapLegend.open);
+  }
+  controls.globeContainer.clientWidth=1180;
+  controls.globeContainer.clientHeight=800;
+  await slider.setMa(5.44);
+  browse.click();
+  const before = jumps;
+  here.children[0].click();
+  assert.equal(jumps,before);
+  assert.equal(slider.currentMa,5.44);
+  await choose(1);
+  assert.equal(slider.scaleIndex,3);
+  assert.equal(g.displayedFrame.index,'21000bp');
+  assert(!card.hidden && !chapter.hidden);
+  chapter.click();
+  assert.equal(articleVisits,1);
+  camera.updateMatrixWorld();
+  const beringUV = g.surfaceUV(0,0);
+  assert(Math.abs(beringUV.x-11/360)<.001 && Math.abs(beringUV.y-155/180)<.001);
+  for (const x of [.0001,.9999,beringUV.x]) assert(layer.hover({x,y:beringUV.y},{}));
+  const atBridge = camera.position.clone();
+  await controls.regionComparisons.children[1].click();
+  assert.equal(g.displayedMa,.011);
+  assert(chapter.hidden && !card.hidden && g._globe.children.length===1);
+  assert.equal(controls.regionPlace.textContent,'Beringia · 11 ka');
+  await controls.regionComparisons.children[2].click();
+  assert.equal(g.displayedMa,0);
+  assert(chapter.hidden && !card.hidden && !g._globe.children.length);
+  await controls.regionComparisons.children[0].click();
+  assert(atBridge.equals(camera.position));
+  await slider.setMa(.021,0);
+  const atSameDate=jumps;
+  await choose(1);
+  assert.equal(jumps,atSameDate);
+  assert.equal(g.displayedFrame.index,110);
+  assert.equal(g._globe.children.length,1);
+  const refocused = camera.position.clone();
+  assert(atBridge.distanceTo(refocused)<1e-10);
+  await controls.regionComparisons.children[1].click();
+  assert.equal(slider.scaleIndex,3);
+  assert.equal(g.displayedFrame.index,'11000bp');
+  // At 11.5 ka rainfall uses the older 12 ka coast. Surface already
+  // shows the strait. Keep both the note and the mask on the map's date.
+  await slider.setMa(.0115);
+  assert.equal(g.displayedFrame.index,'12000bp');
+  assert.equal(controls.regionObservation.textContent,bridge.view.observations.retreat);
+  await g.setMapMode('surface');
+  assert.equal(g.displayedFrame.index,'11500bp');
+  assert.equal(controls.regionObservation.textContent,bridge.view.observations.split);
+  await slider.setMa(.01425);
+  assert(!card.hidden && !g._globe.children.length);
+  await slider.setMa(.01175);
+  assert.equal(controls.regionObservation.textContent,bridge.view.observations.last);
+  const narrowing = g._globe.children[0];
+  assert(narrowing);
+  delayedMask();
+  await Promise.resolve();
+  assert.equal(g._globe.children[0],narrowing);
+  defer = true;
+  const split = slider.setMa(.0115);
+  assert.equal(g._globe.children[0],narrowing);
+  defer = false;
+  for(const resolve of pending.splice(0))resolve();
+  await split;
+  assert.equal(g._globe.children.length,1);
+  assert.equal(controls.regionObservation.textContent,bridge.view.observations.split);
+  for (const ma of [.01125,.011,.01075,.0105,.01025,.01]) {
+    await slider.setMa(ma);
+    assert(!card.hidden && !dock.hidden && chapter.hidden);
+    assert.equal(g._globe.children.length,1);
+    assert(controls.regionObservation.textContent);
+  }
+  assert(refocused.equals(camera.position));
+  await slider.setMa(.0099);
+  assert(card.hidden && dock.hidden && !g._globe.children.length);
+  offline = true;
+  await slider.setMa(.015);
+  assert(controls.regionStatus.textContent.includes('Outline unavailable'));
+  assert(!g._globe.children.length && !browse.hidden);
+  offline = false;
+  await enable(false);
+  await enable(true);
+  assert.equal(g._globe.children.length,1);
+  assert.equal(g.displayedFrame.index,'15000bp');
+  ctx.window.matchMedia = () => ({matches:false});
+  await choose(0);
+  assert(g._focus);
+  g._advanceFocus(g._focus.start+375);
+  assert(!atBridge.equals(camera.position));
+  await enable(false);
+  assert(!g._focus && card.hidden && browse.hidden);
+  const untouched = camera.position.clone();
+  const pauseCount = pauses;
+  await enable(true);
+  for (const dir of [-1,1]) {
+    const crossing = [.0099,.01,.0115,.01175,.012,.021,.0211];
+    for (const ma of dir===1 ? crossing : crossing.reverse()) {
+      slider.currentMa=ma;
+      const applied=g.setMa(ma,'play',100,dir);
+      controls.appContainer.machange();
+      await applied;
+      assert(!g._focus && card.hidden);
+      assert.equal(g._globe.children.length,Number(ma>=.01 && ma<=.021));
+    }
+    for (const ma of dir===1 ? [0,.021,.022,5.5,6] : [6,5.5,.022,.021,0]) {
+      slider.currentMa=ma;
+      const applied=g.setMa(ma,'play',10000,dir);
+      controls.appContainer.machange();
+      await applied;
+      assert(!g._focus && card.hidden);
+    }
+  }
+  assert.equal(pauses,pauseCount);
+  assert(untouched.equals(camera.position));
+  assert.equal(warnings.length,5); // includes offline catalogue and mask requests
 }
 console.log('Verified',count,'main frames and recent maps across four map types, three tiers, four time scales, playback, layers, regional events and gauges.');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ageLabel } from './timeline.js';
+import { ageLabel, SCALES } from './timeline.js';
 
 // The age window for the highlight can be shorter than the full event.
 // Each visible frame must also have a registered mask for its own geography.
@@ -24,23 +24,21 @@ async function readMask(url) {
   return {width, height, pixels};
 }
 
-export async function loadSites(loadJSON, loadMask = readMask) {
+export async function loadSites(loadJSON) {
   const events = await loadJSON(new URL('../data/regional-events.json', import.meta.url));
-  return Promise.all(events.flatMap(event => event.views.map(async view => {
+  return events.flatMap(event => event.views.map(view => {
     const byFrame = new Map();
-    const masks = await Promise.all(view.masks.map(spec =>
-      loadMask('textures/events/' + event.id + '/' + spec.file)));
-    view.masks.forEach((spec, i) => {
+    for (const spec of view.masks) {
       for (const frame of spec.frames) {
         if (byFrame.has(frame)) throw new Error('Duplicate regional mask for ' + event.id);
-        byFrame.set(frame, masks[i]);
+        byFrame.set(frame, spec);
       }
-    });
-    return {event, view, byFrame};
-  })));
+    }
+    return {event, view, byFrame, cache:new Map()};
+  }));
 }
 
-// A grey value of 127.5 marks the basin edge. The distance gradient keeps
+// A grey value of 127.5 marks the region edge. The distance gradient keeps
 // the line and falloff legible in screen pixels as the camera moves.
 export function footprint(globe, view, mask) {
   const {width, height, pixels} = mask;
@@ -68,10 +66,13 @@ export function footprint(globe, view, mask) {
     fragmentShader: `
       varying vec2 basinUV;
       uniform sampler2D field;
+      uniform vec4 crop;
       uniform float emphasis;
       uniform float pixelRatio;
       void main() {
-        float d = (texture2D(field, basinUV).r - 0.5) * 127.5;
+        // Wrap in the fragment shader so a crop can cross the date line.
+        vec2 sampleUV = vec2(mod(basinUV.x, crop.x), basinUV.y);
+        float d = (texture2D(field, sampleUV).r - 0.5) * 127.5;
         float rate = length(vec2(dFdx(d), dFdy(d))) * pixelRatio;
         if (d < -63.0) discard;
         float px = d / clamp(rate, 0.4, 14.0);
@@ -92,7 +93,7 @@ export function footprint(globe, view, mask) {
   return {
     contains(uv) {
       if (!uv) return false;
-      const x = Math.floor(uv.x * size) - left;
+      const x = (Math.floor(uv.x * size) - left + size) % size;
       const y = Math.floor((1 - uv.y) * size / 2) - top;
       // The visual glow extends beyond the site's selectable boundary.
       return x >= 0 && x < width && y >= 0 && y < height && pixels[y * width + x] >= 128;
@@ -129,7 +130,19 @@ export function bindTaps(canvas, pick, select, clearHover) {
   canvas.addEventListener('lostpointercapture', cancel);
 }
 
-export function initRegions({globe, slider, loadJSON, loadMask, clearContinent}) {
+// A date can have several independently selectable sites. Sort by age,
+// retaining catalogue order for sites at the same age.
+export function groupSites(sites) {
+  const groups = new Map();
+  for (const site of sites) {
+    const ma = site.event.ma;
+    if (!groups.has(ma)) groups.set(ma, []);
+    groups.get(ma).push(site);
+  }
+  return [...groups].sort(([a],[b]) => b - a);
+}
+
+export function initRegions({globe, slider, keyframes, loadJSON, loadMask = readMask, clearContinent, openChapter}) {
   const byId = id => document.getElementById(id);
   const toggle = byId('showRegions'), status = byId('regionStatus');
   const dock = byId('regionalDock'), buttons = byId('regionalSites');
@@ -137,9 +150,98 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
   const expand = byId('regionExpand'), details = byId('regionDetails');
   const comparisons = byId('regionComparisons'), tooltip = byId('regionTooltip');
   const container = byId('globeContainer');
+  const settings = byId('layerSettings'), browse = byId('browseRegions');
+  const browser = byId('regionBrowser'), back = byId('regionBack');
+  const here = byId('regionHere'), all = byId('regionAll'), chapter = byId('regionChapter');
+  const legend = byId('mapLegend');
+  let restoreLegend = false;
   const markers = new Map();
   let sites, loading, pinned, hovered, focused;
   toggle.checked = false;
+  legend.addEventListener('toggle', () => {
+    if (legend.open) restoreLegend = false;
+  });
+
+  function showBrowser(open) {
+    settings.hidden = open;
+    browser.hidden = !open;
+    byId('layerOptions').scrollTop = 0;
+  }
+  byId('layerOptions').addEventListener('menuclose', () => showBrowser(false));
+  back.addEventListener('click', () => {
+    showBrowser(false);
+    browse.focus({preventScroll:true});
+  });
+
+  function jump(site, current) {
+    const {event, view} = site;
+    // Keep an on-globe selection at the reader's date. The catalogue
+    // jumps to the representative age, using its preferred scale.
+    if (!current && (slider.currentMa !== event.ma || !globe.requestedFrame)) {
+      const index = SCALES.findIndex(scale => scale.label === event.scale);
+      slider.setMa(event.ma, index < 0 ? 0 : index);
+    }
+    // Focusing the card also closes the Layers menu. The new map may
+    // still be loading, so do not depend on having its marker yet.
+    const compact = container.clientWidth < 1000 || container.clientHeight < 560;
+    select(site, compact);
+    if (compact && legend.open) {
+      restoreLegend = true;
+      legend.open = false;
+    }
+    globe.focusRegion(view.target, compact);
+  }
+
+  function entry(site, current, date) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const title = document.createElement('span');
+    title.textContent = site.event.title;
+    const place = document.createElement('small');
+    const article = site.event.chapter && keyframes.find(k => k.id === site.event.chapter &&
+      (!current || slider.activeKeyframe?.id === k.id));
+    place.textContent = article?.label ?? site.event.place;
+    title.append(place);
+    button.append(title);
+    if (date) {
+      const age = document.createElement('strong');
+      age.textContent = date;
+      button.append(age);
+    }
+    button.addEventListener('click', () => jump(site, current));
+    return button;
+  }
+
+  function listCurrent() {
+    here.replaceChildren();
+    if (!markers.size) {
+      const empty = document.createElement('p');
+      empty.textContent = 'No events at this date.';
+      here.append(empty);
+    }
+    for (const site of markers.keys()) here.append(entry(site, true));
+  }
+  browse.addEventListener('click', () => {
+    listCurrent();
+    all.replaceChildren();
+    for (const [ma, group] of groupSites(sites)) {
+      const section = document.createElement('div');
+      section.className = 'region-date';
+      if (group.length > 1) {
+        const heading = document.createElement('h4');
+        heading.textContent = ageLabel(ma);
+        section.append(heading);
+      }
+      const date = group.length === 1 ? ageLabel(ma) : null;
+      for (const site of group) section.append(entry(site, false, date));
+      all.append(section);
+    }
+    showBrowser(true);
+    back.focus({preventScroll:true});
+  });
+  chapter.addEventListener('click', () => {
+    if (pinned?.event.chapter && pinned.event.chapter === slider.activeKeyframe?.id) openChapter();
+  });
 
   // Let the key scroll in the space above the card, including after reflow.
   new ResizeObserver(() => {
@@ -195,6 +297,9 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
 
   function dismiss(restore = false) {
     const previous = pinned;
+    globe.cancelFocus();
+    if (restoreLegend) legend.open = true;
+    restoreLegend = false;
     pinned = null;
     card.hidden = true;
     buttons.hidden = false;
@@ -211,7 +316,7 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
       button.setAttribute('aria-pressed', String(Number(button.dataset.ma) === stop?.ma));
     }
     const observation = byId('regionObservation');
-    const text = globe.currentSurface ? note ?? stop?.note :
+    const text = globe.currentSurface ? note ?? stop?.note ?? '' :
       globe.requestedFrame ? 'Waiting for the ' + ageLabel(globe.requestedFrame.ma) + ' map…' :
       'Map unavailable. Select the date again to retry.';
     if (observation.textContent !== text) {
@@ -220,15 +325,13 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
     }
   }
 
-  function select(site) {
-    if (!markers.has(site)) return;
+  function select(site, compact = false) {
     slider.pause();
     clearContinent();
     clearHover();
     pinned = site;
     focused = null;
     const {event, view} = site;
-    byId('regionPlace').textContent = event.place + ' · ' + event.intervalMa[1] + '–' + ageLabel(event.intervalMa[0]);
     byId('regionTitle').textContent = event.title;
     byId('regionStory').textContent = event.summary;
     byId('regionCaveat').textContent = event.uncertainty;
@@ -240,7 +343,11 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
       const age = document.createElement('strong');
       age.textContent = ageLabel(stop.ma);
       button.append(age, stop.label);
-      button.addEventListener('click', () => slider.setMa(stop.ma));
+      button.addEventListener('click', () => {
+        globe.finishFocus();
+        if (stop.scale) return slider.setMa(stop.ma, SCALES.findIndex(scale => scale.label === stop.scale));
+        return slider.setMa(stop.ma);
+      });
       comparisons.append(button);
     }
     const sources = byId('regionSources');
@@ -255,14 +362,40 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
     }
     buttons.hidden = true;
     card.hidden = false;
-    showDetails(true);
+    showDetails(!compact);
     card.scrollTop = 0;
     sync();
     close.focus({preventScroll:true});
   }
 
-  function addMarker(site, mask) {
-    const area = footprint(globe, site.view, mask);
+  // Start loading alongside the map. Retain only a few nearby outlines per
+  // site, even when a sequence spans dozens of different coastlines.
+  function requestMask(site, spec) {
+    const {cache} = site;
+    let slot = cache.get(spec);
+    if (slot) {
+      cache.delete(spec);
+      cache.set(spec, slot);
+      return slot;
+    }
+    slot = {};
+    cache.set(spec, slot);
+    if (cache.size > 3) cache.delete(cache.keys().next().value);
+    async function fetchMask() {
+      try {
+        slot.data = await loadMask('textures/events/' + site.event.id + '/' + spec.file);
+      } catch (error) {
+        console.warn('Regional outline unavailable', spec.file, error);
+        slot.failed = true;
+      }
+      if (cache.get(spec) === slot) sync();
+    }
+    fetchMask();
+    return slot;
+  }
+
+  function addMarker(site, mask, data) {
+    const area = footprint(globe, site.view, data);
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-controls', card.id);
@@ -277,52 +410,77 @@ export function initRegions({globe, slider, loadJSON, loadMask, clearContinent})
   function sync() {
     if (!sites || (!toggle.checked && !markers.size && !pinned)) return;
     const ma = slider.currentMa;
+    let changed = false;
+    let loadingOutline = false, missingOutline = false;
     for (const site of sites) {
-      // Keep one continuous outline while the next texture loads if both
-      // dates use that exact mask. Never bridge a change of registration.
-      const requested = maskFor(site, ma, globe.requestedFrame, globe.mapMode);
-      const visible = toggle.checked && requested && globe.displayedMode === globe.mapMode &&
-        maskFor(site, ma, globe.displayedFrame, globe.mapMode) === requested;
+      // Keep the outline paired with the map still on screen during loading
+      // and skipped playback frames. A late download can never select a date.
+      const requested = toggle.checked && maskFor(site, ma, globe.requestedFrame, globe.mapMode);
+      const displayed = requested && globe.displayedMode === globe.mapMode &&
+        maskFor(site, ma, globe.displayedFrame, globe.mapMode);
+      if (requested && requested !== displayed) requestMask(site, requested);
+      const slot = displayed && requestMask(site, displayed);
+      if (slot && !slot.data) {
+        if (slot.failed) missingOutline = true;
+        else loadingOutline = true;
+      }
       let marker = markers.get(site);
-      if (marker && (!visible || marker.mask !== requested)) {
+      if (marker && marker.mask !== displayed) {
         if (site === hovered) clearHover();
         if (site === focused) focused = null;
         marker.area.dispose();
         marker.button.remove();
         markers.delete(site);
+        changed = true;
         marker = null;
       }
-      if (visible) {
-        if (!marker) addMarker(site, requested);
+      if (slot?.data) {
+        if (!marker) {
+          addMarker(site, displayed, slot.data);
+          changed = true;
+        }
         const label = site.event.title + ' · ' + ageLabel(ma);
         const {button} = markers.get(site);
         if (button.textContent !== label) button.textContent = label;
         if (hovered === site) tooltip.textContent = label;
       }
     }
+    if (changed && !browser.hidden) listCurrent();
     if (pinned) {
+      const article = slider.activeKeyframe;
+      chapter.hidden = !pinned.event.chapter || pinned.event.chapter !== article?.id;
+      if (!chapter.hidden) chapter.textContent = 'Read about the ' + article.label + ' →';
       const frame = globe.requestedFrame;
       const onSite = maskFor(pinned, ma, frame, globe.mapMode);
-      const note = onSite && pinned.view.observations[frame.index];
+      const note = onSite && pinned.view.observations?.[onSite.observation ?? frame.index];
       const stop = pinned.view.comparisons.find(s => s.ma === (onSite ? frame.ma : ma));
+      const {place, intervalMa} = pinned.event;
+      const date = intervalMa ? intervalMa[1] + '–' + ageLabel(intervalMa[0]) : ageLabel(frame?.ma ?? ma);
+      byId('regionPlace').textContent = place + ' · ' + date;
       if (toggle.checked && (onSite || stop)) compare(note ? null : stop, note);
       else dismiss();
     }
     dock.hidden = !markers.size && !pinned;
-    const example = sites[0]?.event;
-    const hint = markers.size ? 'Select the outlined basin or its name on the globe.' :
-      'No event on this map.' + (example ? ' Try ' + ageLabel(example.ma) + ' on ' + example.scale + '.' : '');
+    const hint = missingOutline ? 'Outline unavailable. Turn this layer off and on to retry.' :
+      loadingOutline ? 'Loading regional outline…' :
+      markers.size ? 'Select a highlighted area or its name.' : 'No events at this date.';
     if (status.textContent !== hint) status.textContent = hint;
     updateHighlight();
   }
 
   toggle.addEventListener('change', async () => {
     status.hidden = !toggle.checked;
+    browse.hidden = !toggle.checked || !sites;
+    if (!toggle.checked) {
+      showBrowser(false);
+      for (const site of sites ?? []) site.cache.clear();
+    }
     if (!toggle.checked || sites) return sync();
     status.textContent = 'Loading regional events…';
     try {
-      loading ??= loadSites(loadJSON, loadMask);
+      loading ??= loadSites(loadJSON);
       sites = await loading;
+      browse.hidden = !toggle.checked;
       sync();
     } catch (error) {
       console.warn('Regional events unavailable', error);

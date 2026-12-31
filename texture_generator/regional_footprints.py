@@ -1,4 +1,5 @@
 """Build cropped distance masks for the regional event overlay."""
+import argparse
 import json
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from frames import FRAMES
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "textures/events/messinian"
 WIDTH = 1152
+BERING = ROOT / "textures/events/bering"
 
 
 def mediterranean(age):
@@ -42,11 +44,11 @@ def mediterranean(age):
     return (level < 0).astype(np.uint8)
 
 
-def distance_mask(mask):
+def distance_mask(mask, tolerance=1.6):
     """Encode signed distance at two grey levels per texel, positive inside."""
     # Keep the simplified outline and island holes of the original vector layer.
     paths, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-    rings = [cv2.approxPolyDP(path, 1.6, True) for path in paths if cv2.contourArea(path) >= 48]
+    rings = [cv2.approxPolyDP(path, tolerance, True) for path in paths if cv2.contourArea(path) >= 48]
     inside = cv2.fillPoly(np.zeros_like(mask), rings, 1)
     if not rings or np.count_nonzero(mask != inside) > .025 * mask.sum():
         raise ValueError("Too much detail lost during simplification")
@@ -57,12 +59,86 @@ def distance_mask(mask):
     return np.clip(np.rint(127.5 + 2 * smooth), 0, 255).astype(np.uint8)
 
 
-def build():
-    events = json.loads((ROOT / "data/regional-events.json").read_text(encoding="utf-8"))
-    view = next(event for event in events if event["id"] == "messinian")["views"][0]
+def bering_land(view, folder):
+    """Unwrap the crossing so connectivity is continuous at the date line."""
+    x, y = view["origin"]
+    width = view["gridWidth"]
+    path = ROOT / "texture_generator/output" / folder / "masks/land.png"
+    grid = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    if grid is None or grid.shape != (width // 2, width):
+        raise ValueError(f"Missing or misaligned 8K land mask at {path}")
+    return np.ascontiguousarray(grid[y:y+640, np.arange(x, x+1280) % width] > 0, dtype=np.uint8)
+
+
+def bering_point(view, lon, lat):
+    x, y = view["origin"]
+    scale = view["gridWidth"] / 360
+    return (int((lon+180) * scale) - x) % view["gridWidth"], int((90-lat) * scale) - y
+
+
+def bering_shelf(view, frame):
+    """Highlight the connected shelf exposed at 21 ka and underwater today."""
+    past, today = {
+        110: ("timeline/0.021Ma", "timeline/0Ma"),
+        "21000bp": ("recent/surfaces/8192/21000bp", "recent/surfaces/8192/00000bp")
+    }[frame]
+
+    # This shelf continues along the Arctic coast. Limit the illustration
+    # to the crossing, using east longitudes across the antimeridian.
+    bounds = [(178,72), (178.6,70.8), (178.8,69.7), (177,68), (176,65),
+              (175,62), (182,58), (187,55), (194,54.1), (198,55), (201,57),
+              (201,61), (202,66), (202,70), (201,72.8), (195,74), (181,74)]
+    shelf = bering_land(view, past) & ~bering_land(view, today)
+    window = np.array([bering_point(view, *p) for p in bounds], np.int32)
+    shelf &= cv2.fillPoly(np.zeros_like(shelf), [window], 1)
+    seed = bering_point(view, 191, 65.7)
+    if not shelf[seed[1], seed[0]]:
+        raise ValueError("Check Bering Strait registration")
+    cv2.floodFill(shelf, None, seed, 2, flags=8)
+    return (shelf == 2).astype(np.uint8)
+
+
+def bering_shores(view, shelf, land):
+    """Track the exposed crossing, retaining the facing mainland shores."""
+    # As the shelf disappears, include a little adjacent land so both sides
+    # remain legible. Taper the inland margin away from the strait. Only
+    # the dated land grid determines the seaward edge and when it splits.
+    cx, cy = bering_point(view, -169, 65.6)
+    y, x = np.ogrid[:land.shape[0], :land.shape[1]]
+    taper = np.maximum(0, 1 - ((x-cx)/245)**2 - ((y-cy)/138)**2)
+    flooded = 1 - (land & shelf).sum() / shelf.sum()
+    distance = cv2.distanceTransform(1 - shelf, cv2.DIST_L2, 5)
+    region = land & (distance <= 57 * flooded * taper)
+
+    # Use mainland connectivity on the unmodified map. Discard offshore
+    # islands and hairline spurs before tracing each mainland's main patch.
+    _, mainland = cv2.connectedComponents(land)
+    shores = {mainland[y, x] for x, y in (bering_point(view, 175, 65), bering_point(view, -160, 65))}
+    if 0 in shores:
+        raise ValueError("Check Bering mainland anchors")
+    region = cv2.morphologyEx(region, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    result = np.zeros_like(land)
+    for coast in shores:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(region & (mainland == coast))
+        if count < 2:
+            raise ValueError("Missing Bering shore")
+        result[labels == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])] = 1
+    return result
+
+
+def save(path, mask, tolerance=1.6):
+    field = distance_mask(mask, tolerance)
+    if field[[0, -1]].any() or field[:, [0, -1]].any():
+        raise ValueError("Insufficient room for the halo")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(path), field, [cv2.IMWRITE_PNG_COMPRESSION, 9]):
+        raise OSError(path)
+    print(f"Saved {path} ({path.stat().st_size} bytes)")
+
+
+def build_messinian(view):
     x, y = view["origin"]
     ages = {row["index"]: age for age, row in FRAMES.items()}
-    FOLDER.mkdir(parents=True, exist_ok=True)
     for spec in view["masks"]:
         # The first listed frame supplies the shared outline.
         reference = None
@@ -75,14 +151,27 @@ def build():
                 reference = crop
             if np.count_nonzero(crop != reference) > .01 * reference.sum():
                 raise ValueError(f"Frame {frame} needs its own regional mask")
-        field = distance_mask(reference)
-        if field[[0, -1]].any() or field[:, [0, -1]].any():
-            raise ValueError("Insufficient room for the halo")
-        path = FOLDER / spec["file"]
-        if not cv2.imwrite(str(path), field, [cv2.IMWRITE_PNG_COMPRESSION, 9]):
-            raise OSError(path)
-        print(f"Saved {path} ({path.stat().st_size} bytes)")
+        save(FOLDER / spec["file"], reference)
+
+
+def build_bering(view):
+    shelf = bering_shelf(view, "21000bp")
+    for spec in view["masks"]:
+        frame, = spec["frames"]
+        path = BERING / spec["file"]
+        if frame in (110, "21000bp"):
+            save(path, shelf if frame == "21000bp" else bering_shelf(view, 110))
+        else:
+            land = bering_land(view, f"recent/surfaces/8192/{frame}")
+            save(path, bering_shores(view, shelf, land), tolerance=.75)
 
 
 if __name__ == "__main__":
-    build()
+    builders = {"messinian": build_messinian, "bering": build_bering}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event", choices=builders, help="Build just this event")
+    args = parser.parse_args()
+    catalogue = json.loads((ROOT / "data/regional-events.json").read_text(encoding="utf-8"))
+    for name, build in builders.items():
+        if args.event is None or args.event == name:
+            build(next(evt for evt in catalogue if evt["id"] == name)["views"][0])

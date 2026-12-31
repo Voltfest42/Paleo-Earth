@@ -10,8 +10,8 @@
  */
 
 import { DEV_MODE, configureFrames, configureRecentFrames, SLIDER_DEBOUNCE_MS, getTextureQuality, setTextureQuality, CONTINENT_COLORS } from './config.js';
-import { Globe    } from './globe.js?v=12';
-import { initRegions } from './regions.js?v=2';
+import { Globe    } from './globe.js?v=13';
+import { initRegions } from './regions.js?v=4';
 import { GaugeSet } from './gauges.js?v=4';
 import { Slider   } from './slider.js?v=6';
 import { bindTimelineData } from './timeline.js';
@@ -36,7 +36,9 @@ function initViewMenus() {
   function close(restoreFocus = false) {
     if (!openMenu) return;
     const trigger = openMenu.querySelector('button');
-    openMenu.querySelector('fieldset').hidden = true;
+    const panel = openMenu.querySelector('fieldset');
+    panel.hidden = true;
+    panel.dispatchEvent(new Event('menuclose'));
     trigger.setAttribute('aria-expanded', 'false');
     openMenu = null;
     if (restoreFocus) trigger.focus({preventScroll: true});
@@ -651,7 +653,17 @@ async function main() {
     sources: document.getElementById('timeSources'),
     gaugeOptions: document.querySelectorAll('#gaugeOptions input')
   });
-  const regions = initRegions({globe, slider, loadJSON, clearContinent:clearHover});
+  const regions = initRegions({
+    globe, slider, keyframes, loadJSON, clearContinent:clearHover,
+    openChapter() {
+      if (document.getElementById('panelLeft').classList.contains('fullscreen')) {
+        document.getElementById('fullscreenLeft').click();
+      }
+      const tab = document.querySelector('[data-tab="wikiTab"]');
+      tab.click();
+      tab.focus({preventScroll:true});
+    }
+  });
 
   // Real-time: update keyframe summary card immediately
   document.getElementById('appContainer').addEventListener('keyframechange', e => {

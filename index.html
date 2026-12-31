@@ -71,7 +71,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon.png">
   <link rel="apple-touch-icon" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 
   <!-- Three.js via import map (no build step required) -->
   <script type="importmap">
@@ -142,10 +142,26 @@
               <span class="view-count" hidden></span>
             </button>
             <fieldset class="view-options" id="layerOptions" aria-label="Layers" hidden>
-              <label><input type="checkbox" id="showBorders">Political borders</label>
-              <label><input type="checkbox" id="showContinents">Paleocontinents</label>
-              <label><input type="checkbox" id="showRegions" aria-describedby="regionStatus">Regional events</label>
-              <p id="regionStatus" role="status" hidden></p>
+              <div id="layerSettings">
+                <label><input type="checkbox" id="showBorders">Political borders</label>
+                <label><input type="checkbox" id="showContinents">Paleocontinents</label>
+                <label><input type="checkbox" id="showRegions" aria-describedby="regionStatus">Regional events</label>
+                <p id="regionStatus" role="status" hidden></p>
+                <button id="browseRegions" type="button" aria-controls="regionBrowser" hidden>
+                  Browse events
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+                </button>
+              </div>
+              <section id="regionBrowser" aria-label="Regional events" hidden>
+                <button type="button" id="regionBack" aria-label="Back to layers">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>
+                  Regional events
+                </button>
+                <h3>On this globe</h3>
+                <div id="regionHere"></div>
+                <h3>All events</h3>
+                <div id="regionAll"></div>
+              </section>
             </fieldset>
           </div>
           <div class="view-menu">
@@ -184,6 +200,7 @@
             <div id="regionComparisons" role="group" aria-label="Compare shorelines"></div>
             <div id="regionDetails">
               <p id="regionObservation" aria-live="polite"></p>
+              <button type="button" id="regionChapter" hidden></button>
               <p id="regionStory"></p>
               <p id="regionCaveat"></p>
               <div id="regionSources"></div>
@@ -391,7 +408,7 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=17"></script>
 
 
   
@@ -528,6 +545,7 @@
               <li><strong>Pliocene climate</strong> — Paleo Earth adapts land temperature and rainfall from <a href="https://zenodo.org/records/21327244" target="_blank" rel="noopener noreferrer">PALEO-PGEM-Series</a> by Holden, Edwards and Rangel (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, <a href="https://doi.org/10.1111/geb.13683" target="_blank" rel="noopener noreferrer">Barreto et al., 2023</a>). The 12 maps average nearby model dates and blend towards the 5 Ma climate. Coastlines and ice-sheet outlines stay fixed.</li>
               <li><strong>Additional dates</strong> — Nine maps from 5.16 to 6 Ma use GPlates and PALEOMAP rotations to estimate geography and climate from the 5 and 10 Ma maps.</li>
               <li><strong>Caspian basin</strong> — Low terrain suggests a possible shoreline. The extent of the water and its connections to other basins changed over time. The maps show a local approximation of this part of the wider Paratethys. See <a href="https://www.nature.com/articles/s41598-021-91001-z" target="_blank" rel="noopener noreferrer">Miocene lake reconstructions</a> and <a href="https://www.sciencedirect.com/science/article/pii/S0025322716300743" target="_blank" rel="noopener noreferrer">Messinian water levels</a>.</li>
+              <li><strong>Bering land bridge</strong> — The outlines follow the reconstructed crossing from 21 to 10 ka. The two shores separate at 11.5 ka on the surface map. A shallow passage may have opened earlier. See the <a href="https://www.usgs.gov/geology-and-ecology-of-national-parks/geology-bering-land-bridge-national-preserve" target="_blank" rel="noopener noreferrer">USGS account of the land bridge</a>, <a href="https://doi.org/10.1126/sciadv.aay2935" target="_blank" rel="noopener noreferrer">Pico et al. (2020)</a> and <a href="https://cp.copernicus.org/articles/13/991/2017/" target="_blank" rel="noopener noreferrer">Jakobsson et al. (2017)</a>.</li>
               <li><strong>Messinian salinity crisis</strong> — The regional outline follows the Mediterranean basin in the reconstructed terrain and includes both exposed seabed and surviving lakes. The 5.5 Ma map shows one possible Mediterranean shoreline using water levels from model M0 at 5.546 Ma in <a href="https://doi.org/10.1126/sciadv.ads9752" target="_blank" rel="noopener noreferrer">García-Castellanos et al. (2025)</a>. The intermediate lake levels and pale salt beds illustrate one possible history. The sea fluctuated before a <a href="https://www.nature.com/articles/s43247-024-01972-w" target="_blank" rel="noopener noreferrer">rapid Atlantic refill</a> around 5.33 Ma. <a href="https://doi.org/10.1038/s41467-024-53781-6" target="_blank" rel="noopener noreferrer">Chlorine isotope estimates</a> suggest a different drop in water level, especially in the west.</li>
             </ul>
           </details>
