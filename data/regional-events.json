@@ -1,5 +1,40 @@
 [
   {
+    "id": "siberian-traps",
+    "title": "Siberian Traps",
+    "place": "Northern Pangaea",
+    "ma": 252,
+    "scale": "Deep time",
+    "chapter": "permian_triassic_extinction",
+    "summary": "Around 252 million years ago, repeated floods of lava cooled into layers of dark rock called basalt. Underground, magma heated buried sediments. Gases released by this volcanic activity helped warm the planet and contributed to the end-Permian mass extinction.",
+    "uncertainty": "The outline follows a major area of mapped volcanic rock. Erosion and burial hide parts of the original flows. The ash pattern and the return of ground cover are illustrative.",
+    "views": [
+      {
+        "visibleMa": [250, 252],
+        "maps": ["surface", "topography", "temperature", "rainfall"],
+        "gridWidth": 8192,
+        "origin": [4656, 512],
+        "masks": [
+          {"file": "basalt_120.png", "frames": [120]},
+          {"file": "basalt_129.png", "frames": [129]},
+          {"file": "basalt_51.png", "frames": [51]}
+        ],
+        "target": {"lat": 57.5, "lon": 46, "distance": 1.65},
+        "comparisons": [
+          {"ma": 255, "label": "Before", "note": "This is northern Pangaea before the main eruptions. Compare the land near the centre of the globe with the lava fields at 252 Ma."},
+          {"ma": 252, "label": "Eruptions", "note": "Look for dark sheets of cooled lava. The pale grey patches show where ash might have settled, especially east of the flows.", "mapNote": "The outline follows the lava fields. Switch to Surface to see the basalt and possible ash deposits."},
+          {"ma": 251, "label": "Aftermath", "note": "The main eruptions have ended. Much of the basalt is still exposed, with patches of ground cover between the flows.", "mapNote": "The main eruptions have ended. The outline tracks the remaining rock as the continent moves."},
+          {"ma": 250, "label": "Remnants", "note": "Look for the faint dark patches left as the rock weathers and vegetation spreads. Recovery of the wider ecosystem took much longer.", "mapNote": "The outline marks the older volcanic rocks. Switch to Surface to see where they still show through the ground cover."}
+        ]
+      }
+    ],
+    "sources": [
+      {"label": "Mapped rocks", "url": "https://doi.org/10.1029/2017GL076691"},
+      {"label": "Eruptions and extinction", "url": "https://www.nature.com/articles/s41467-017-00083-9"},
+      {"label": "Ash deposits", "url": "https://doi.org/10.1130/B31108.1"}
+    ]
+  },
+  {
     "id": "messinian",
     "title": "Messinian salinity crisis",
     "place": "Mediterranean",

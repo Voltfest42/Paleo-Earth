@@ -60,6 +60,8 @@
   {"index": 49, "ma": 240, "source": "paleodem"},
   {"index": 50, "ma": 245, "source": "paleodem"},
   {"index": 51, "ma": 250, "source": "paleodem"},
+  {"index": 129, "ma": 251, "source": "gplates", "exactOnly": true},
+  {"index": 120, "ma": 252, "source": "gplates", "exactOnly": true},
   {"index": 52, "ma": 255, "source": "paleodem"},
   {"index": 53, "ma": 260, "source": "paleodem"},
   {"index": 54, "ma": 265, "source": "paleodem"},

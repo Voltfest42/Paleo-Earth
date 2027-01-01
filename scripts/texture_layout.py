@@ -68,6 +68,9 @@ def texture_layout(frames=None):
     files = {}
     if frames is None:
         # Cropped distance fields shared across all three quality tiers.
+        for age in (252, 251, 250):
+            frame = FRAMES[age]["index"]
+            files[f"{EVENTS}/siberian-traps/basalt_{frame}.png"] = ("PNG", "L", 832)
         for frame in (115, 2):
             files[f"{EVENTS}/messinian/basin_{frame}.png"] = ("PNG", "L", 1152)
         files[f"{EVENTS}/bering/shelf_110.png"] = ("PNG", "L", 1280)

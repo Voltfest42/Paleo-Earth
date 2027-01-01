@@ -2443,6 +2443,11 @@ input[type="range"]:hover::-webkit-slider-thumb {
   #regionalCard:has(#regionDetails[hidden]) #regionTitle { margin-bottom: 5px; min-height: 28px; display: flex; align-items: center; }
   #regionComparisons button { padding: 4px 1px; }
 }
+@container globe (max-width: 355px) and (max-height: 220px) {
+  #regionComparisons:has(button:nth-child(4)) { gap: 2px; }
+  #regionComparisons:has(button:nth-child(4)) strong { font-size: 11px; }
+  #regionalCard:has(#regionComparisons button:nth-child(4)) { padding-inline: 6px; }
+}
 @container globe (max-height: 290px) {
   #regionBrowser h3 { padding: 5px 8px 2px; }
   #regionBrowser p { padding: 4px 8px; }

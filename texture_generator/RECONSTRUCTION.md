@@ -1,6 +1,6 @@
 # Irregular ages with GPlates
 
-Baking creates local candidates. The [application schedule](../data/frames.json) includes nine GPlates ages between 5.16 and 6 Ma. The regular and LGM generators leave them alone. Other GPlates candidates stay offline.
+Baking creates local candidates. The [application schedule](../data/frames.json) includes nine GPlates ages between 5.16 and 6 Ma and the [Siberian Traps](#siberian-traps-study) at 251 and 252 Ma. The regular and LGM generators leave them alone. Other GPlates candidates stay offline.
 
 For the short comparison, enter `5.5 Ma`, centre the Mediterranean, switch to Deep time and focus the slider. Press Left to see 6 Ma and Right twice to return through 5.5 to 5 Ma. The existing Late Neogene text covers the interval. Gauge interpolation ends at 5 Ma and the existing 6 Ma reading is unchanged.
 
@@ -141,6 +141,34 @@ Each folder in `output/reconstructions/` contains the following files.
 4. Transport annual climate fields and available ice masks using the same sample locations. The original surface shader, thematic palettes and shoreline tests use the shared terrain. Continent IDs come from the nearer transported categorical map, extended to uncovered land, with outlines regenerated from the result. Political lines are GPlates geometry. Segments without a plate assignment are omitted.
 
 The plate model does not reconstruct vanished ocean crust everywhere. Terrain movement near boundaries is approximate, and interpolation can suppress small islands or smooth ridges. Climate and glaciation come from the adjacent time slices. New climate simulations, impacts, eruptions and other short-lived events require independent evidence. The 8K render size describes the texture grid, not the geological accuracy.
+
+## Siberian Traps study
+
+The app uses **Wider ash** on the 252 Ma surface (#120), the weathered flows at 251 Ma (#129) and subdued remnants at 250 Ma (#51). Only #120 and #129 are new. They have exact dates, with their own thematic maps, borders and continent layers. The shared #51 background also appears at 248 and 249 Ma. The regional layer highlights the mapped rocks only at 252, 251 and 250 Ma. Its comparison starts at 255 Ma and links to the existing end-Permian chapter.
+
+[Open the local viewer](output/siberia/review.html) with the adjacent `assets` folder, or compare the [basalt sequence](output/siberia/comparison.png) and [252 Ma ash treatments](output/siberia/ash-comparison.png). The viewer uses the app's Three.js lighting and regional outline shader. Select an age or step with ← and →. At 252 Ma choose **Regional ash** or **Wider ash** and press Space to compare with bare basalt. Selecting **Original** switches the comparison back to original versus basalt. The 255 Ma reference predates the main eruptions. **Rock outline** follows the mapped rocks at 252, 251 and 250 Ma independently of the visible ground cover.
+
+The [study](study_siberia.py) reads original 8192 × 4096 masters from `output/reconstructions/{252,251}Ma` and `output/timeline/250Ma`. It writes separate masters, the three quality tiers, cropped material weights, outline masks and provenance in `output/siberia`. Build any missing original reconstructions first with `py -3.14 texture_generator/build_reconstruction.py --age 251` or the equivalent for 252 Ma. Use the same GPlates installation and PALEOMAP model for both. The viewer reads the original 250 Ma surface from `output/timeline/textures` so local installation preserves the comparison.
+
+```powershell
+py -3.14 texture_generator/study_siberia.py
+py -3.14 texture_generator/study_ash.py
+py -3.14 texture_generator/review_siberia.py
+```
+
+After review, run `py -3.14 texture_generator/install_siberia.py` from the repository root. This replaces the ordinary GPlates installation step for both dates. It verifies source bakes, model terrain, master inputs and selected JPEGs before installing 55 runtime assets and three outline masks. The 252 Ma surface takes its normals from the rock study. At 250 Ma only the nine surface files change. Rerun this installer after replacing the baseline 250 Ma surface. To refresh just the outlines use `py -3.14 texture_generator/regional_footprints.py --event siberian-traps`. It pads the plate-specific fields to the same 832 × 416 crop without resampling.
+
+The largest present-day Siberian extrusive polygon in GPlates 2.5.0 comes from the Johansson v2 [EarthByte Volcanic Provinces compilation](https://www.earthbyte.org/gplates-2-5-software-and-data-sets/) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The runtime outlines are rotated, simplified and rasterised. The bundled dataset credits [Johansson et al. (2018)](https://doi.org/10.1029/2017GL076691), [Bryan & Ernst (2008)](https://doi.org/10.1016/j.earscirev.2007.08.008) and [Courtillot & Renne (2003)](https://doi.org/10.1016/S1631-0713(03)00006-3). The survey located it on PALEOMAP plate 401. Each bake records its source feature ID and file checksum. The mapped extent is a guide subject to erosion and burial. See [field geology](https://doi.org/10.1126/sciadv.1500470) and [eruption timing](https://doi.org/10.1038/s41467-017-00083-9).
+
+The [material](basalt.py) samples a fixed pattern in kilometres relative to 57.5° N, 44° E on the 252 Ma globe. The 8K master spacing there is about 4.9 km north–south and 2.6 km east–west. Edit `SHEETS` for illustrative flow geometry and `WEATHER` for the degree of weathering and ground cover. Their values are artistic choices. The [Tunguska plant record](https://www.frontiersin.org/journals/earth-science/articles/10.3389/feart.2021.635179/full) cannot constrain the percentage of exposed rock at these ages. There is no incandescent lava.
+
+### Ground ash at 252 Ma
+
+The [ash study](study_ash.py) writes two separate diffuse and roughness treatments to `output/siberia/ash`. Both reuse the 252 Ma basalt normals and outline. For ash adjustments rerun only the last two commands. The review script also works with a fresh basalt study before the ash directory exists.
+
+The sample map uses Kotuy E and Angara C from [Black et al. (2015), tables 1 and 2](https://doi.org/10.1130/B31108.1), rotated on plate 401. The deposits could record airborne fallout or ground-hugging currents. [Field observations from northwestern Siberia](https://www.sciencedirect.com/science/article/pii/S0031018215002230) show substantial local variation. [Grasby et al. (2011)](https://www.nature.com/articles/ngeo1069) considered westerly transport of coal fly ash. The study adopts the direction as a visual hypothesis. Those particles cannot establish the extent of visible volcanic ash.
+
+`PULSES` defines six hypothetical deposits and three additional broad ones in the wider version. The fans spread and thin downwind, following a general [ashfall pattern](https://www.usgs.gov/media/images/thickness-ash-and-larger-sized-particles-within-20-40-km). Seeded variations, relative elevation and slope break up the surface. The weight excludes water, ice and fully exposed basalt and decreases under snow. The map compares the two illustrations at 10% blend weight. For each outer edge texel at that threshold the script finds the nearest point on the rasterised rock outline by great-circle distance and reports the largest gap. These distances describe the rendering. No deposit thickness, vent locations or fallout limits can be inferred from them.
 
 ## Validation
 

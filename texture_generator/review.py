@@ -47,17 +47,23 @@ def url(data, mime="text/javascript"):
     return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
 
 
-def renderer(frames=None):
+def renderer(frames=None, *, regions=False):
     """Include the app renderer and the pinned dependencies for offline use."""
     js = HERE.parent / "js"
     vendor = HERE / "vendor/three-r168"
     globe = (js / "globe.js").read_text(encoding="utf-8").replace("'./config.js'", "'review-config'")
     config = (js / "config.js").read_text(encoding="utf-8")
-    config = config[config.index("export const MIN_MA"):config.index("export const GEOLOGIC_PERIODS")]
+    end = None if regions else config.index("export const GEOLOGIC_PERIODS")
+    config = config[config.index("export const MIN_MA"):end]
     config += "\nconfigureFrames(" + json.dumps(list(FRAMES.values()) if frames is None else frames) + ");"
     imports = {"three": url((vendor / "three.module.min.js").read_bytes()),
                "three/addons/controls/OrbitControls.js": url((vendor / "OrbitControls.js").read_bytes()),
                "review-config": url(config.encode()), "review-globe": url(globe.encode())}
+    if regions:
+        timeline = (js / "timeline.js").read_text(encoding="utf-8").replace("'./config.js'", "'review-config'")
+        module = (js / "regions.js").read_text(encoding="utf-8").replace("'./timeline.js'", "'review-timeline'")
+        imports["review-timeline"] = url(timeline.encode())
+        imports["review-regions"] = url((module + "\nexport {readMask};").encode())
     return json.dumps({"imports": imports}), (vendor / "LICENSE").read_text(encoding="utf-8")
 
 

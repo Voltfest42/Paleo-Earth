@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siberian Traps · Paleo Earth surface review</title>
+<style>
+  :root{color-scheme:dark;font:15px/1.4 system-ui,sans-serif;color:#eef6ff;background:#040910}
+  *{box-sizing:border-box}
+  body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+  header,footer,nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  header,footer{justify-content:space-between;padding:15px 2vw;border-bottom:1px solid #263441}
+  footer{border:0;border-top:1px solid #263441}
+  small{color:#9fc5e1;letter-spacing:1.6px;text-transform:uppercase;font-size:11px}
+  h1{font-size:20px;margin:2px 0;font-weight:600}
+  button,select{font:inherit;font-size:14px;cursor:pointer;padding:9px 13px;border:1px solid #43505c;
+    background:#101a25;color:inherit;border-radius:7px}
+  button[aria-pressed=true]{background:#addeff;border-color:#addeff;color:#092032}
+  #line[aria-pressed=true]{background:#ffcf80;border-color:#ffcf80;color:#382101}
+  #regional[aria-pressed=true],#wide[aria-pressed=true]{background:#96e1d3;border-color:#96e1d3}
+  button:disabled{opacity:.42;cursor:default}
+  select:hover,button:enabled:hover{border-color:white}
+  #status{font-size:14px;color:#c0d3e2}
+  #scene{overflow:hidden;position:relative}
+  canvas{display:block}
+  @media(max-width:720px){header,footer{padding:9px} nav{gap:4px} h1{font-size:16px}
+    button,select{padding:7px;font-size:13px} #status{font-size:12px} small{font-size:10px}}
+</style>
+<!-- __LICENSE__ -->
+<script type="importmap">__IMPORTS__</script>
+<header>
+  <div><small>Paleo Earth &nbsp; / &nbsp; Offline study</small><h1>Siberian Traps</h1></div>
+  <nav id="dates" aria-label="Age in millions of years">
+    <button data-age="255">255 Ma</button><button data-age="252">252 Ma</button>
+    <button data-age="251">251 Ma</button><button data-age="250">250 Ma</button>
+  </nav>
+  <nav aria-label="Surface options">
+    <button id="base">Original</button><button id="rock">Basalt</button>
+    <button id="regional" hidden>Regional ash</button><button id="wide" hidden>Wider ash</button>
+    <button id="line" aria-pressed="false">Rock outline</button>
+    <select id="tier" aria-label="Resolution"><option value="high">4K</option><option value="medium">2K</option><option value="low">1K</option></select>
+  </nav>
+</header>
+<div id="scene"></div>
+<footer>
+  <nav><button id="local">Siberia</button><button id="north">Northern Pangaea</button><button id="world">Pangaea</button></nav>
+  <div id="status" role="status">Opening the offline study…</div>
+  <small>← → &nbsp; Ages &nbsp; / &nbsp; Space &nbsp; Compare</small>
+</footer>
+<script type="module">
+import * as THREE from 'three';
+import { Globe } from 'review-globe';
+import { footprint, readMask } from 'review-regions';
+const views=__VIEWS__;
+const el=id=>document.getElementById(id);
+const buttons=[...el('dates').children];
+const ages=buttons.map(b=>Number(b.dataset.age));
+const notes={255:'Before the main eruptions',252:'Overlapping basalt flows',
+             251:'Patchy weathering and ground cover',250:'Weathered remnants'};
+const ashNotes={regional:'Illustrative regional ashfall',wide:'Illustrative ashfall with a wider eastern spread'};
+const options=['base','rock',...Object.keys(ashNotes)];
+for(const name of Object.keys(ashNotes)) el(name).hidden=!views[252].ash;
+let age=252, lastAsh=views[252].ash?'regional':null, variant=lastAsh || 'rock';
+let showLine=false, globe, outline, serial=0;
+const loader=new THREE.TextureLoader();
+const pending=new Map(), cache=new Map();
+let active;
+window.siberia=(ma,tier,pair)=>pending.get(ma+'-'+tier).resolve(pair);
+function pack(key) {
+  if(active?.key===key) return active.pair;
+  if (pending.has(key)) return pending.get(key).promise;
+  const script=document.createElement('script');
+  script.src='assets/'+key+'.js';
+  const promise=new Promise((resolve,reject)=>{
+    pending.set(key,{resolve});
+    script.onerror=()=>reject(new Error('Missing local asset. Keep the assets folder beside review.html.'));
+  });
+  pending.get(key).promise=promise;
+  const cleanup=()=>{pending.delete(key);script.remove();};
+  promise.then(cleanup,cleanup);
+  document.head.appendChild(script);
+  return promise;
+}
+const cameras={local:{lat:57.5,lon:44,distance:1.4},north:{lat:57.5,lon:48,distance:1.69},
+               world:{lat:27,lon:32,distance:3.43}};
+function point(camera) {
+  globe.focusRegion(cameras[camera],false);
+  globe.finishFocus();
+}
+function updateOutline() {
+  outline?.dispose();
+  outline=null;
+  const view=views[age];
+  if (showLine && view?.pixels) outline=footprint(globe,view,view.pixels);
+  el('line').setAttribute('aria-pressed',String(!!outline));
+}
+async function render() {
+  const turn=++serial;
+  const key=age+'-'+el('tier').value;
+  const view=views[age];
+  const mode=!view?'base':(ashNotes[variant]&&!view.ash?'rock':variant);
+  for(const button of buttons) button.setAttribute('aria-pressed',String(Number(button.dataset.age)===age));
+  for(const which of options) el(which).setAttribute('aria-pressed',String(which===mode));
+  for(const which of Object.keys(ashNotes)) el(which).disabled=!view?.ash;
+  el('rock').disabled=!view;
+  el('line').disabled=true;
+  outline?.dispose();
+  outline=null;
+  el('status').textContent='Loading '+age+' Ma…';
+  try {
+    const pair=await pack(key);
+    if(turn!==serial) return;
+    active={key,pair};
+    if(view && !view.pixels) view.pixels=await readMask(view.url);
+    if(turn!==serial) return;
+    const [map,normalMap,roughnessMap]=await Promise.all(['diffuse','normal','roughness'].map(channel=>{
+      const source=channel==='normal' && ashNotes[mode]?'rock':mode;
+      const id=key+'-'+source+'-'+channel;
+      if(!cache.has(id)) cache.set(id,loader.loadAsync(pair[source][channel]));
+      return cache.get(id);
+    }));
+    if(turn!==serial) return;
+    map.colorSpace=THREE.SRGBColorSpace;
+    Object.assign(globe._globeMaterial,{map,normalMap,roughnessMap,needsUpdate:true});
+    for(const [k,texture] of cache) if(!k.startsWith(key+'-')){
+      cache.delete(k);
+      texture.then(t=>t.dispose(),()=>{});
+    }
+    el('line').disabled=!view;
+    updateOutline();
+    el('status').textContent=age+' Ma · '+(mode==='base' && view ? 'Unmodified background' : ashNotes[mode] || notes[age]);
+  } catch(e) {
+    if(turn===serial) el('status').textContent=e.message || 'Could not load this surface.';
+  }
+}
+function select(value){age=value;render();}
+function compare(value){
+  if(ashNotes[value]) lastAsh=value;
+  if(value==='base') lastAsh=null;
+  variant=value;
+  render();
+}
+for(const b of buttons) b.onclick=()=>select(Number(b.dataset.age));
+for(const key of options) el(key).onclick=()=>compare(key);
+el('tier').onchange=()=>{el('tier').blur();render();};
+el('line').onclick=()=>{showLine=!showLine;updateOutline();};
+for(const camera of Object.keys(cameras)) el(camera).onclick=()=>point(camera);
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey) return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    const next=ages[ages.indexOf(age)+(e.key==='ArrowRight'?1:-1)];
+    if(next) select(next);
+  }
+  if(e.code==='Space' && views[age]){
+    e.preventDefault();
+    if(!e.repeat) {
+      if(views[age].ash && lastAsh) compare(variant==='rock'?lastAsh:'rock');
+      else compare(variant==='base'?'rock':'base');
+    }
+  }
+});
+try {
+  globe=new Globe(el('scene'));
+  globe._controls.autoRotateSpeed=0;
+  point(lastAsh?'north':'local');
+  render();
+} catch(e) {
+  el('status').textContent='3D unavailable. See the fixed-camera comparison in this folder.';
+  console.error(e);
+}
+</script>
+</html>

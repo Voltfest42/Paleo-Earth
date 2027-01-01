@@ -892,6 +892,14 @@ await flush();
 assert.equal(globe.displayedFrame.index,116);
 assert.equal(sources.textContent,'Estimated globe · 6 Ma');
 assert.equal(gauges._gauges.co2.target,climate[6].co2Ppm);
+for(const age of [255,252,251,250]) {
+  slider.setMa(age,0);
+  await flush();
+  assert.equal(slider.activeKeyframe.id,'permian_triassic_extinction');
+  assert.equal(globe.displayedMa,age);
+  assert.equal(sources.title.includes('250 and 255 Ma'),age===252 || age===251);
+  if(age===252) assert.equal(gauges._gauges.co2.target,climate[252].co2Ppm);
+}
 slider.setMa(.045,3);
 await flush();
 assert.equal(gauges._gauges.co2.barValueEl.textContent,'211 ppm');
@@ -1089,15 +1097,19 @@ assert.equal(warnings.length,3);
   const {SCALES} = deps['./timeline.js'].namespace;
   const load = url => JSON.parse(read(fileURLToPath(url)));
   // Verify packaged PNGs. Simulate a central hit here, and test the actual
-  // pixels in test_messinian.py and test_bering.py.
+  // pixels in test_messinian.py, test_bering.py and test_basalt.py.
   const loadMask = url => {
     const png = fs.readFileSync(path.resolve(site,url));
     assert.equal(png.toString('ascii',1,4),'PNG');
     const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
     const bering = url.includes('/bering/');
-    assert.deepEqual([width,height,png[24],png[25]],bering?[1280,640,8,0]:[1152,576,8,0]);
+    const siberia = url.includes('/siberian-traps/');
+    const size = siberia ? 832 : bering ? 1280 : 1152;
+    assert.deepEqual([width,height,png[24],png[25]],[size,size/2,8,0]);
     const pixels = new Uint8Array(width*height).fill(127);
-    if (bering) {
+    if (siberia) {
+      for(let y=210;y<268;y++) pixels.fill(255,y*width+380,y*width+526);
+    } else if (bering) {
       for(let y=290;y<328;y++) pixels.fill(255,y*width+386,y*width+648);
     } else for(let y=325;y<334;y++) pixels.fill(255,y*width+584,y*width+593);
     return {width,height,pixels};
@@ -1108,6 +1120,22 @@ assert.equal(warnings.length,3);
   }
   const basin = sites.find(s => s.event.id === 'messinian');
   const bridge = sites.find(s => s.event.id === 'bering');
+  const traps = sites.find(s => s.event.id === 'siberian-traps');
+  const extinction = data('keyframes').find(k=>k.id===traps.event.chapter);
+  assert.equal(extinction.ma,252);
+  assert(data('wiki')[extinction.id]?.sections.length && data('summaries')[extinction.id]?.body);
+  assert.deepEqual(traps.view.comparisons.map(stop=>stop.ma),[255,252,251,250]);
+  for (const mode of ['surface',...modes]) {
+    for (const [ma,index] of [[255,52],[254,52],[253,52],[252,120],[251,129],[250,51],[249,51],[248,51]]) {
+      const {frame}=c.texturePlan(ma,mode,1e6,false,true);
+      assert.equal(frame.index,index);
+      const mask=maskFor(traps,ma,frame,mode);
+      assert.equal(mask?.file,ma>=250 && ma<=252 ? 'basalt_'+index+'.png' : undefined);
+    }
+    assert.equal(c.texturePlan(253,mode,1e6,false,true).next.index,120);
+    assert.equal(c.texturePlan(252,mode,1e6,false,true).next.index,129);
+    assert.equal(c.texturePlan(250,mode,1e6,true,true).next.index,129);
+  }
   const lgm = data('keyframes').find(k=>k.id===bridge.event.chapter);
   assert.equal(lgm.ma,.021);
   assert(data('wiki')[lgm.id]);
@@ -1192,7 +1220,7 @@ assert.equal(warnings.length,3);
   const slider = {currentMa:5.5,scaleIndex:1,pause(){pauses++;},setMa(ma,index=this.scaleIndex) {
     this.currentMa = ma;
     this.scaleIndex = index;
-    this.activeKeyframe = ma === .021 ? lgm : null;
+    this.activeKeyframe = ma === .021 ? lgm : Math.abs(ma-extinction.ma)<=c.EVENT_SNAP_RADIUS ? extinction : null;
     jumps++;
     const job = g.setMa(ma,'direct',SCALES[index].stepYears);
     controls.appContainer.machange();
@@ -1302,9 +1330,10 @@ assert.equal(warnings.length,3);
   assert(dock.hidden && card.hidden);
   assert.equal(g._globe.children.length,0);
   const {browseRegions:browse,regionHere:here,regionAll:all,regionChapter:chapter}=controls;
-  function choose(index) {
+  function choose(site) {
     browse.click();
     assert(!controls.regionBrowser.hidden);
+    const index = groupSites(sites).findIndex(([,group])=>group.includes(site));
     all.children[index].children[0].click();
     controls.layerOptions.menuclose();
     assert(controls.regionBrowser.hidden);
@@ -1316,7 +1345,7 @@ assert.equal(warnings.length,3);
   controls.mapLegend.open=true;
   for (const from of [2,3]) {
     await slider.setMa(0,from);
-    await choose(0);
+    await choose(basin);
     assert.equal(here.children[0].textContent,'No events at this date.');
     assert.equal(slider.scaleIndex,1);
     assert.equal(g.displayedMa,5.5);
@@ -1334,7 +1363,7 @@ assert.equal(warnings.length,3);
   here.children[0].click();
   assert.equal(jumps,before);
   assert.equal(slider.currentMa,5.44);
-  await choose(1);
+  await choose(bridge);
   assert.equal(slider.scaleIndex,3);
   assert.equal(g.displayedFrame.index,'21000bp');
   assert(!card.hidden && !chapter.hidden);
@@ -1356,7 +1385,7 @@ assert.equal(warnings.length,3);
   assert(atBridge.equals(camera.position));
   await slider.setMa(.021,0);
   const atSameDate=jumps;
-  await choose(1);
+  await choose(bridge);
   assert.equal(jumps,atSameDate);
   assert.equal(g.displayedFrame.index,110);
   assert.equal(g._globe.children.length,1);
@@ -1408,8 +1437,29 @@ assert.equal(warnings.length,3);
   await enable(true);
   assert.equal(g._globe.children.length,1);
   assert.equal(g.displayedFrame.index,'15000bp');
+  await g.setMapMode('rainfall');
+  await choose(traps);
+  assert.equal(slider.scaleIndex,0);
+  assert.equal(g.displayedMa,252);
+  assert(!card.hidden && !chapter.hidden);
+  chapter.click();
+  assert.equal(articleVisits,2);
+  assert.equal(controls.regionObservation.textContent,traps.view.comparisons[1].mapNote);
+  await g.setMapMode('surface');
+  const siberianView = camera.position.clone();
+  for (const [i,stop] of traps.view.comparisons.entries()) {
+    await controls.regionComparisons.children[i].click();
+    assert.equal(g.displayedMa,stop.ma);
+    assert(!card.hidden && !chapter.hidden);
+    assert.equal(controls.regionObservation.textContent,stop.note);
+    assert.equal(controls.regionComparisons.children[i]['aria-pressed'],'true');
+    assert.equal(g._globe.children.length,Number(stop.ma<=252));
+    assert(siberianView.equals(camera.position));
+  }
+  await slider.setMa(249);
+  assert(card.hidden && dock.hidden && !g._globe.children.length);
   ctx.window.matchMedia = () => ({matches:false});
-  await choose(0);
+  await choose(basin);
   assert(g._focus);
   g._advanceFocus(g._focus.start+375);
   assert(!atBridge.equals(camera.position));

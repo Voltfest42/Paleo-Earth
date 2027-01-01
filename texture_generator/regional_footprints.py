@@ -166,8 +166,36 @@ def build_bering(view):
             save(path, bering_shores(view, shelf, land), tolerance=.75)
 
 
+def build_siberia(view):
+    """Pad the reviewed, plate-specific fields to one common catalogue crop."""
+    origin = np.array(view["origin"])
+    folder = ROOT / "textures/events/siberian-traps"
+    fields = {}
+    for age in (252, 251, 250):
+        study = ROOT / f"texture_generator/output/siberia/{age}Ma"
+        record = json.loads((study / "study.json").read_text())
+        grid = record["view"]
+        frame = FRAMES[age]["index"]
+        name = f"basalt_{frame}.png"
+        if (record["ma"] != age or record["index"] != frame or grid["gridWidth"] != view["gridWidth"]
+                or {"file":name, "frames":[frame]} not in view["masks"]):
+            raise ValueError(f"Check Siberian outline registration at {age} Ma")
+        x, y = np.array(grid["origin"]) - origin
+        pixels = cv2.imread(str(study / "outline.png"), cv2.IMREAD_UNCHANGED)
+        if (pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 2 or pixels.max() < 128
+                or pixels[[0, -1]].any() or pixels[:, [0, -1]].any() or min(x, y) < 0):
+            raise ValueError(f"Invalid Siberian rock outline at {age} Ma")
+        field = np.zeros((416, 832), np.uint8)
+        field[y:y+pixels.shape[0], x:x+pixels.shape[1]] = pixels
+        fields[name] = field
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, field in fields.items():
+        if not cv2.imwrite(str(folder / name), field, [cv2.IMWRITE_PNG_COMPRESSION, 9]):
+            raise OSError(folder / name)
+
+
 if __name__ == "__main__":
-    builders = {"messinian": build_messinian, "bering": build_bering}
+    builders = {"messinian": build_messinian, "bering": build_bering, "siberian-traps": build_siberia}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--event", choices=builders, help="Build just this event")
     args = parser.parse_args()

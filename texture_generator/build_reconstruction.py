@@ -164,8 +164,8 @@ def candidate_index(age, index=None):
     return index
 
 
-def install_scheduled(age):
-    """Only copy reviewed runtime assets. Preserve the original bake and its layout."""
+def scheduled_sources(age):
+    """Return checked source paths and hashes keyed by runtime destination."""
     row = FRAMES.get(age)
     if not row or row["source"] != "gplates":
         raise ValueError("Only scheduled GPlates ages can be installed")
@@ -188,13 +188,24 @@ def install_scheduled(age):
     hashes = verify(directory, row["index"])
     if hashes != record["output_sha256"]:
         raise ValueError(f"Candidate textures changed after baking at {age} Ma")
-    changed = 0
+    sources = {}
     for path in texture_layout([row]):
         source = candidate_path(directory, path)
-        changed += install(directory / source, ROOT / path)
-        if digest(ROOT / path) != hashes[source]:
+        sources[path] = directory / source, hashes[source]
+    return sources
+
+
+def install_scheduled(age):
+    """Only copy reviewed runtime assets. Preserve the original bake and its layout."""
+    if age in (251, 252):
+        raise ValueError("Use install_siberia.py to include the reviewed volcanic surface")
+    sources = scheduled_sources(age)
+    changed = 0
+    for path, (source, expected) in sources.items():
+        changed += install(source, ROOT / path)
+        if digest(ROOT / path) != expected:
             raise ValueError(f"Installed file differs from bake: {path}")
-    print(f"{age} Ma: verified {len(hashes)} textures, installed {changed} locally")
+    print(f"{age} Ma: verified {len(sources)} textures, installed {changed} locally")
 
 
 def preserve_shelves(z, left, right, fraction):

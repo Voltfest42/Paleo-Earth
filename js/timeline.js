@@ -176,6 +176,9 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
     } else if (globe.displayedFrame?.source === 'gplates' && globe.displayedMa <= 6) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Geography and climate estimated from 5 and 10 Ma maps. The Caspian outline is approximate.');
+    } else if (globe.displayedFrame?.source === 'gplates' && [251, 252].includes(globe.displayedMa)) {
+      details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
+      notes.push('Geography and climate estimated from the 250 and 255 Ma maps. The volcanic landscape is illustrative.');
     } else if (globe.displayedFrame?.terrainMa != null) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Modelled land climate and vegetation on the 5 Ma geography. Coastlines and ice-sheet outlines stay fixed.');

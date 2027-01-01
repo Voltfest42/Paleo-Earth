@@ -311,12 +311,13 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
 
   function compare(stop, note) {
     // Keep the requested comparison available on slow connections, but
-    // only describe a shoreline once the globe has actually switched.
+    // only describe a landscape once the globe has actually switched.
     for (const button of comparisons.children) {
       button.setAttribute('aria-pressed', String(Number(button.dataset.ma) === stop?.ma));
     }
     const observation = byId('regionObservation');
-    const text = globe.currentSurface ? note ?? stop?.note ?? '' :
+    const mapNote = globe.mapMode === 'surface' ? undefined : stop?.mapNote;
+    const text = globe.currentSurface ? note ?? mapNote ?? stop?.note ?? '' :
       globe.requestedFrame ? 'Waiting for the ' + ageLabel(globe.requestedFrame.ma) + ' map…' :
       'Map unavailable. Select the date again to retry.';
     if (observation.textContent !== text) {
