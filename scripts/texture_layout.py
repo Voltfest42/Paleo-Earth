@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "texture_generator"))
-from frames import FRAMES
+from frames import FRAMES, frame_key, texture_key
 from recent_schedule import map_years, recent_years, pliocene_years
 
 CONTINENTS = ("textures/continents_color_id", "textures/continents_outlines")
@@ -44,6 +44,16 @@ def surface_files(root, frame):
             yield f"{root}/{tier}/earth_{channel}_{k}k_{frame}.jpg", ("JPEG", mode, k * 1024)
 
 
+def staged_surfaces(age):
+    """Map private timeline/study exports to their public destinations."""
+    row = FRAMES[age]
+    key = texture_key(row)
+    group = RECENT if row.get("detailOnly") else DEEP_SURFACE
+    sources = surface_files("textures", row["index"])
+    for (source, spec), (path, _) in zip(sources, surface_files(group, key), strict=True):
+        yield source, path, spec
+
+
 def continent_files(frame, period="deep_time"):
     """All quality settings share the 2K continent maps."""
     for folder, channel in zip(CONTINENTS, ("id", "outline")):
@@ -62,6 +72,17 @@ def pliocene_files(year):
         yield from diffuse_files(f"textures/{mode}/recent", key)
 
 
+def frame_files(key):
+    """All 23 assets for one full reconstruction, including its own borders."""
+    period = "recent" if str(key).endswith("bp") else "deep_time"
+    yield from surface_files(f"{SURFACE}/{period}", key)
+    for folder in DIFFUSE_MAPS:
+        yield from diffuse_files(f"{folder}/{period}", key)
+    for tier, (size, _) in TIERS.items():
+        yield f"{BORDERS}/{period}/{tier}/earth_borders_{size}k_{key}.png", ("PNG", "RGBA", size * 1024)
+    yield from continent_files(key, period)
+
+
 def texture_layout(frames=None):
     """Map each site-relative key to (format, pixel mode, width)."""
     rows = FRAMES.values() if frames is None else tuple(frames)
@@ -69,11 +90,11 @@ def texture_layout(frames=None):
     if frames is None:
         # Cropped distance fields shared across all three quality tiers.
         for age in (252, 251, 250):
-            frame = FRAMES[age]["index"]
+            frame = frame_key(age)
             files[f"{EVENTS}/siberian-traps/basalt_{frame}.png"] = ("PNG", "L", 832)
-        for frame in (115, 2):
+        for frame in (frame_key(5.5), frame_key(5)):
             files[f"{EVENTS}/messinian/basin_{frame}.png"] = ("PNG", "L", 1152)
-        files[f"{EVENTS}/bering/shelf_110.png"] = ("PNG", "L", 1280)
+        files[f"{EVENTS}/bering/shelf_{frame_key(.021)}.png"] = ("PNG", "L", 1280)
         for year in pliocene_years():
             files.update(pliocene_files(year))
         for year in recent_years():
@@ -85,11 +106,8 @@ def texture_layout(frames=None):
             for year in years:
                 files.update(diffuse_files(f"textures/{mode}/recent", f"{year:05d}bp"))
     for row in rows:
-        frame = row["index"]
-        files.update(surface_files(DEEP_SURFACE, frame))
-        for folder in DIFFUSE_MAPS:
-            files.update(diffuse_files(f"{folder}/deep_time", frame))
-        for tier, (size, _) in TIERS.items():
-            files[f"{BORDERS}/{tier}/earth_borders_{size}k_{frame}.png"] = ("PNG", "RGBA", size * 1024)
-        files.update(continent_files(frame))
+        for path, spec in frame_files(texture_key(row)):
+            if path in files:
+                raise ValueError(f"Duplicate texture destination: {path}")
+            files[path] = spec
     return files

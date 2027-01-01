@@ -38,7 +38,21 @@ export const MIN_MA = 0;
 export const MAX_MA = 540;
 
 // â”€â”€â”€ Texture manifest â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// IDs are stable asset suffixes. Only manifest order encodes chronology.
+// IDs identify source bakes and cache entries. Public filenames use the map age.
+let textureKeys = new Map();
+export function textureKey(index) {
+  if (typeof index === 'string' && /^\d{5,}bp$/.test(index)) return index;
+  const key = textureKeys.get(index);
+  if (!key) throw new Error('Unknown texture frame ' + index);
+  return key;
+}
+
+function frameKey({ma, detailOnly}) {
+  if (detailOnly) return Math.round(ma * 1e6) + 'bp';
+  const [whole, fraction] = String(ma).split('.');
+  return whole.padStart(3, '0') + (fraction ? '.' + fraction : '') + 'ma';
+}
+
 export let TEXTURE_FRAMES = [];
 export let TIMELINE_STOPS = [];
 export let SCRUB_STOPS = [];
@@ -61,6 +75,9 @@ export function configureFrames(rows) {
   if (rows[0]?.ma !== MIN_MA || rows.at(-1)?.ma !== MAX_MA || rows[0].exactOnly || rows.at(-1).exactOnly) {
     throw new Error('Incomplete texture frame manifest');
   }
+  const keys = new Map(rows.map(row => [row.index, frameKey(row)]));
+  if (new Set(keys.values()).size !== rows.length) throw new Error('Duplicate texture age');
+  textureKeys = keys;
   TEXTURE_FRAMES = rows;
   // Map selection is independent of the optional link to an educational event.
   background = rows.filter(row => !row.exactOnly);
@@ -92,7 +109,7 @@ export function getTextureQuality() {
   return ACTIVE_TEXTURE_QUALITY;
 }
 
-// Each base map groups numbered frames and dates in years BP separately.
+// Shared reconstructions retain one path regardless of timeline zoom.
 export const SURFACE_ROOT = 'textures/surface';
 export const MAP_ROOTS = {
   surface: SURFACE_ROOT,
@@ -107,14 +124,15 @@ const QUALITY_RES_MAP = {
   low: { surface: '1k', rough: '1k', borders: '1k' }
 };
 
-function textureFolder(root, index) {
-  return root + (String(index).endsWith('bp') ? '/recent' : '/deep_time');
+function textureFolder(root, key) {
+  return root + (key.endsWith('bp') ? '/recent' : '/deep_time');
 }
 
 function surfacePath(channel, index, root = SURFACE_ROOT) {
   const tier = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY];
   const res = channel === 'roughness' ? tier.rough : tier.surface;
-  return `${textureFolder(root, index)}/${ACTIVE_TEXTURE_QUALITY}/earth_${channel}_${res}_${index}.jpg`;
+  const key = textureKey(index);
+  return `${textureFolder(root, key)}/${ACTIVE_TEXTURE_QUALITY}/earth_${channel}_${res}_${key}.jpg`;
 }
 
 export function diffusePath(index, ma) {
@@ -139,15 +157,18 @@ export function baseMapPaths(mode, index, ma) {
 
 export function bordersPath(index, ma) {
   const res = QUALITY_RES_MAP[ACTIVE_TEXTURE_QUALITY].borders;
-  return `${BORDERS_ROOT}/${ACTIVE_TEXTURE_QUALITY}/earth_borders_${res}_${index}.png`;
+  const key = textureKey(index);
+  return `${textureFolder(BORDERS_ROOT, key)}/${ACTIVE_TEXTURE_QUALITY}/earth_borders_${res}_${key}.png`;
 }
 
 // The 2K continent data is shared across all three globe quality settings.
 export function continentIdPath(index, ma) {
-  return textureFolder('textures/continents_color_id', index) + '/medium/earth_continent_id_2k_' + index + '.png';
+  const key = textureKey(index);
+  return textureFolder('textures/continents_color_id', key) + '/medium/earth_continent_id_2k_' + key + '.png';
 }
 export function continentOutlinePath(index, ma) {
-  return textureFolder('textures/continents_outlines', index) + '/medium/earth_continent_outline_2k_' + index + '.png';
+  const key = textureKey(index);
+  return textureFolder('textures/continents_outlines', key) + '/medium/earth_continent_outline_2k_' + key + '.png';
 }
 
 export const CONTINENT_COLORS = {

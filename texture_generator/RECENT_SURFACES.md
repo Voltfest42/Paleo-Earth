@@ -25,7 +25,7 @@ Last 500 ka adds midpoint frames at 125, 245, 275, 335, 415 and 425 ka where the
 
 ### Build and install
 
-The [recent manifest](../data/recent-frames.json) lists integer years BP. The main numbered assets and [event schedule](../data/frames.json) stay separate. From the repository root, run the following to rebuild every master and install the application copies locally.
+The [recent manifest](../data/recent-frames.json) lists integer years BP. The [main schedule](../data/frames.json) also supplies seven `detailOnly` reconstructions to the `recent` folders. From the repository root, run the following to rebuild every master and install the application copies locally.
 
 ```powershell
 py -3.14 texture_generator/build_recent_surfaces.py --all --bake-only --workers 4

@@ -8,7 +8,7 @@ For the short comparison, enter `5.5 Ma`, centre the Mediterranean, switch to De
 
 [Open the offline comparison](output/reconstructions/messinian.html) to step through the nine reconstructions with one camera angle. Choose **Caspian** and enable **Include reference frames** for 5, 10, 15 and 20 Ma. The outlines at 10 and 15 Ma are regional approximations.
 
-| Age (Ma), older first | ID | Mediterranean treatment |
+| Age (Ma), older first | Source ID | Mediterranean treatment |
 | --- | ---: | --- |
 | 6, 5.8 | 116, 128 | Marine background. Restricted circulation and early salt accumulation need not produce a large exposed basin. |
 | 5.59 | 127 | First exposed margins, illustrative level −200 m |
@@ -21,7 +21,7 @@ For the short comparison, enter `5.5 Ma`, centre the Mediterranean, switch to De
 
 The sequence illustrates one interpretation of [the timing of drawdown](https://www.nature.com/articles/23231) and [water-level fluctuations in model M0](https://doi.org/10.1126/sciadv.ads9752). There is [debate over the later stages](https://www.sciencedirect.com/science/article/abs/pii/S0012825225003411). The three illustrative levels are visual choices. The modelled examples also use the app's own bathymetry. [Evidence for rapid flooding](https://www.nature.com/articles/s43247-024-01972-w) motivates the single change of map at 5.333 Ma. On the slider, the water returns between 5.34 and 5.33 Ma.
 
-The Last 6 Ma selector keeps the chosen age and borrows the nearest numbered frame, with ties going older. Bound the lowered sea to ages older than 5.333 through 5.60 Ma. The `exactOnly` flag applies on Deep time. The seven `detailOnly` frames add no Deep time keyboard stops. No extra playback pauses or article markers are needed.
+The Last 6 Ma selector keeps the chosen age and borrows the nearest reconstruction, with ties going older. Bound the lowered sea to ages older than 5.333 through 5.60 Ma. The `exactOnly` flag applies on Deep time. The seven `detailOnly` frames add no Deep time keyboard stops. No extra playback pauses or article markers are needed.
 
 All nine maps use plate rotations and interpolate the 5 and 10 Ma climate fields. Where the younger grid labels water as exactly 0 m and the older grid has land, linear interpolation alone loses whole shelves at once. The [builder](build_reconstruction.py) compares distances to the two transported coastlines to retain those flat shelves until the estimated coast reaches them. The Mediterranean keeps the reviewed regional bed treatment.
 
@@ -130,7 +130,7 @@ The first command is an optional benchmark. The second runs the entire candidate
 Each folder in `output/reconstructions/` contains the following files.
 
 - `geography.npz` holds the north-up 3600 × 1800 signed elevation in metres and the source land/water disagreement grid, before 8K paint edits. Temperature (°C) and total precipitation (mm/day) use a 720 × 360 grid. Plate IDs and conflict flags use 1800 × 900. All three are equirectangular with the western edge at 180°W and cell-centred samples. Plate ID −1 indicates no polygon.
-- `masters/` and `masks/` contain the same 8K surface channels and eight reference masks used by the regular generator. `textures/` holds all 23 runtime assets. New candidates follow the application's `deep_time` layout. Earlier private candidates keep their original paths when rebuilt or reviewed. The completed `bake.json` records the model, settings, ages, coverage and file hashes.
+- `masters/` and `masks/` contain the same 8K surface channels and eight reference masks used by the regular generator. `textures/` holds all 23 runtime assets. Private candidates retain their source IDs and recorded paths. Installation translates these to [age-labelled files](README.md#runtime-texture-names) across all layers, including the seven `detailOnly` dates in `recent`. The completed `bake.json` records the model, settings, ages, coverage and file hashes.
 - `review.html` compares the candidate with the two current application frames. `bake.json` is a record of this experiment, separate from the application's frame manifest.
 
 ## How the reconstruction works

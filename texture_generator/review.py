@@ -62,6 +62,7 @@ def renderer(frames=None, *, regions=False):
     if regions:
         timeline = (js / "timeline.js").read_text(encoding="utf-8").replace("'./config.js'", "'review-config'")
         module = (js / "regions.js").read_text(encoding="utf-8").replace("'./timeline.js'", "'review-timeline'")
+        module = module.replace("'./config.js'", "'review-config'")
         imports["review-timeline"] = url(timeline.encode())
         imports["review-regions"] = url((module + "\nexport {readMask};").encode())
     return json.dumps({"imports": imports}), (vendor / "LICENSE").read_text(encoding="utf-8")

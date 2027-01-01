@@ -2,9 +2,9 @@
 colorize_paleodem.py — Colorize Scotese & Wright PaleoDEMs to WebGL textures.
 
 Generates equirectangular texture maps for Paleo Earth:
-  - Diffuse   ({index}_earth_diffuse_{ma}.jpg) — required for globe
-  - Normal    ({index}_earth_normal_{ma}.jpg)  — optional normal map
-  - Roughness ({index}_earth_rough_{ma}.jpg)   — optional roughness map
+  - Diffuse   (earth_diffuse_{res}_{age}ma.jpg) — required for globe
+  - Normal    (earth_normal_{res}_{age}ma.jpg)  — optional normal map
+  - Roughness (earth_roughness_{res}_{age}ma.jpg)   — optional roughness map
 
 Geological Color Regimes:
   1. Vegetated Earth (0 to 435 Ma):
@@ -735,7 +735,7 @@ def main() -> None:
         "--naming",
         choices=["web", "blender"],
         default="web",
-        help="File naming format: 'web' (earth_{type}_{res}_{index}.jpg) or 'blender' (earth_{type}_{index}.jpg)",
+        help="File naming format: 'web' (earth_{type}_{res}_{age}ma.jpg) or 'blender' (earth_{type}_{index}.jpg)",
     )
 
     # Shading and relief knobs
@@ -778,7 +778,7 @@ def main() -> None:
         dest="normal",
         action="store_true",
         default=True,
-        help="Generate normal maps (earth_normal_{res}_{index}.jpg)",
+        help="Generate normal maps",
     )
     p.add_argument(
         "--no-normal",
@@ -791,7 +791,7 @@ def main() -> None:
         dest="roughness",
         action="store_true",
         default=True,
-        help="Generate roughness maps (earth_roughness_{res}_{index}.jpg)",
+        help="Generate roughness maps",
     )
     p.add_argument(
         "--no-roughness",
@@ -867,11 +867,11 @@ def main() -> None:
         if args.naming == "blender":
             return f"earth_diffuse_{idx}.{ext}", f"earth_normal_{idx}.{ext}", f"earth_roughness_{idx}.{ext}"
         
-        # New default naming convention: earth_{type}_{res}_{index}.ext
+        # PaleoDEM inputs are integer-Ma background maps.
         return (
-            f"earth_diffuse_{res_suffix}_{idx}.{ext}",
-            f"earth_normal_{res_suffix}_{idx}.{ext}",
-            f"earth_roughness_{res_suffix}_{idx}.{ext}"
+            f"earth_diffuse_{res_suffix}_{ma:03d}ma.{ext}",
+            f"earth_normal_{res_suffix}_{ma:03d}ma.{ext}",
+            f"earth_roughness_{res_suffix}_{ma:03d}ma.{ext}"
         )
 
     if args.dry_run:

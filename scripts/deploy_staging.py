@@ -139,8 +139,10 @@ def publish(revision):
     print("Refreshing map paths in CloudFront before checking the release.", flush=True)
     texture_invalidation = invalidate(distribution, *(f"/{folder}/*" for folder in (SURFACE, *DIFFUSE_MAPS, BORDERS, *CONTINENTS, EVENTS)))
     for key in files:
-        if key.startswith((prefix + "/", EVENTS + "/")) or key.endswith(("_110.jpg", "_110.png", "_1.jpg", "_14.jpg", "_109.jpg",
-                                                         "_1.png", "_107.png", "_108.png", "_109.png",
+        if key.startswith((prefix + "/", EVENTS + "/")) or key.endswith(("_000.021ma.jpg", "_000.021ma.png", "_000ma.jpg", "_065ma.jpg", "_540ma.jpg",
+                                                         "_000ma.png", "_530ma.png", "_535ma.png", "_540ma.png",
+                                                         "_005.5ma.jpg", "_005.5ma.png", "_5340000bp.jpg", "_5340000bp.png",
+                                                         "_252ma.jpg", "_252ma.png",
                                                          "_00000bp.jpg", "_21000bp.jpg", "_140000bp.jpg",
                                                          "_2580000bp.jpg", "_21000bp.png", "_2580000bp.png")):
             check_cdn(key, files[key], attempts=2)

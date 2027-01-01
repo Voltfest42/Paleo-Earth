@@ -61,7 +61,7 @@ def main():
     parser.add_argument("--input", "-i", default="textures/continents_color_id/deep_time/medium", help="Input directory")
     parser.add_argument("--output", "-o", default="textures/continents_outlines/deep_time/medium", help="Output directory")
     parser.add_argument("--thickness", "-t", type=int, default=3, help="Line thickness in pixels")
-    parser.add_argument("--frame", "-f", default="all", help="Frames to process: 'all', '15', or '10-40'")
+    parser.add_argument("--frame", "-f", default="all", help="Age or range in the folder's units (Ma or BP), e.g. 5.5, 10-40 or all")
     
     args = parser.parse_args()
     
@@ -72,40 +72,39 @@ def main():
         print(f"Error: Input directory {in_dir} does not exist.")
         return
         
-    target_frames = set()
     process_all = False
     
     if args.frame.lower() == 'all':
         process_all = True
     elif '-' in args.frame:
         try:
-            start, end = map(int, args.frame.split('-'))
-            target_frames = set(range(start, end + 1))
+            start, end = map(float, args.frame.split('-'))
         except ValueError:
             print("Invalid frame range. Use format like '10-40'.")
             return
     else:
         try:
-            target_frames.add(int(args.frame))
+            start = end = float(args.frame)
         except ValueError:
-            print("Invalid frame number. Use an integer or 'all'.")
+            print("Invalid age. Use a number or 'all'.")
             return
             
     processed_count = 0
     for img_path in in_dir.glob("earth_continent_id_2k_*.png"):
         try:
-            frame_idx = int(img_path.stem.split('_')[-1])
+            suffix = img_path.stem.split('_')[-1]
+            age = float(suffix.removesuffix('ma').removesuffix('bp'))
         except ValueError:
             continue
             
-        if not process_all and frame_idx not in target_frames:
+        if not process_all and not start <= age <= end:
             continue
             
         out_name = img_path.name.replace("_id_", "_outline_")
         if generate_outlines(img_path, out_dir / out_name, args.thickness):
             processed_count += 1
             
-    print(f"\\Finished processing {processed_count} files.")
+    print(f"Finished processing {processed_count} files.")
 
 if __name__ == "__main__":
     main()

@@ -2,21 +2,20 @@
 import argparse
 import shutil
 import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
 
 import check_timeline
 import climate_maps
-from frames import FRAMES, frame_id, parse_age
+from frames import FRAMES, frame_id, frame_key, parse_age
 from reference_data import HERE
 import timeline
 import topography
 
 sys.path.insert(0, str(HERE.parent / "scripts"))
 from generate_continent_outlines import generate_outlines
-from texture_layout import BORDERS, DEEP_SURFACE, TIERS, continent_files
+from texture_layout import BORDERS, TIERS, continent_files, install, staged_surfaces
 
 SITE = HERE.parent
 
@@ -39,8 +38,8 @@ def extend_ids(reference, land):
 
 
 def geography(age, land):
-    frame = frame_id(age)
-    reference = FRAMES[age]["borderSource"]
+    frame = frame_key(age)
+    reference = next(frame_key(a) for a in FRAMES if frame_id(a) == FRAMES[age]["borderSource"])
     reference_path, _ = next(continent_files(reference))
     im = cv2.imread(str(SITE / reference_path))
     if im is None or im.shape[:2] != (1024, 2048):
@@ -50,7 +49,7 @@ def geography(age, land):
         raise OSError("Cannot write continent overlays")
     # Political lines trace modern countries, including their modern coasts.
     for tier, (k, _) in TIERS.items():
-        folder = SITE / BORDERS / tier
+        folder = SITE / BORDERS / "deep_time" / tier
         shutil.copyfile(folder / f"earth_borders_{k}k_{reference}.png",
                         folder / f"earth_borders_{k}k_{frame}.png")
 
@@ -66,11 +65,8 @@ def build(age, reuse=False):
     topography.bake(age)
     climate_maps.bake(age)
     geography(age, land)
-    for tier, (size, rough) in TIERS.items():
-        for channel in ("diffuse", "normal", "roughness"):
-            k = rough if channel == "roughness" else size
-            rel = Path(tier) / f"earth_{channel}_{k}k_{frame_id(age)}.jpg"
-            shutil.copyfile(timeline.OUTPUT / "textures" / rel, SITE / DEEP_SURFACE / rel)
+    for source, dest, _ in staged_surfaces(age):
+        install(timeline.OUTPUT / source, SITE / dest)
     print(f"Installed all map types, tiers and overlays for {age} Ma")
 
 

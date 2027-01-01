@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 from texture_layout import RECENT, ROOT, recent_years, surface_files, continent_files, install
+from frames import frame_key
 from build_event import extend_ids
 from generate_continent_outlines import generate_outlines
 from recent import DIRECT_END, SEA, SEA_EXTENSION, SEA_STACK, VOLUMES, sea_level
@@ -39,7 +40,7 @@ def validated_files(years, output):
     sea_hash = digest(SEA)
     extensions = [(path.name, digest(path), start) for path, start in
                   ((SEA_EXTENSION, 26000), (SEA_STACK, 100000), (VOLUMES, 100000))]
-    reference_path, _ = next(continent_files(1))
+    reference_path, _ = next(continent_files(frame_key(0)))
     ids = cv2.imread(str(ROOT / reference_path))
     if ids is None or ids.shape != (1024, 2048, 3):
         raise ValueError(f"Invalid modern picking map in {reference_path}")

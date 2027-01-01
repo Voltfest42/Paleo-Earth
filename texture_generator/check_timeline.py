@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import sys
 
 import cv2
 import numpy as np
@@ -10,7 +11,7 @@ from PIL import Image
 import generate
 import paleoland
 import review
-from reference_data import WORK
+from reference_data import HERE, WORK
 from frames import FRAMES, frame_id, parse_age
 from timeline import AGES, OUTPUT
 
@@ -100,15 +101,28 @@ def inventory(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES, default=AGES)
+    parser.add_argument("--ages", type=parse_age, nargs="+", choices=AGES)
+    parser.add_argument("--install", action="store_true", help="Install the selected background surfaces after checks")
     args = parser.parse_args()
+    if args.install:
+        if not args.ages:
+            parser.error("Choose the reviewed dates with --ages")
+        if 250 in args.ages:
+            parser.error("Use install_siberia.py to retain the weathered flows at 250 Ma")
     cv2.setNumThreads(2)
     rows = []
-    for age in sorted(set(args.ages)):
+    for age in sorted(set(args.ages or AGES)):
         rows.append(check(age))
         print(f"Checked {age} Ma", flush=True)
     if len(rows) == len(AGES):
         inventory(rows)
+    if args.install:
+        sys.path.insert(0, str(HERE.parent / "scripts"))
+        from texture_layout import install, staged_surfaces
+        for row in rows:
+            age = row["age_ma"]
+            count = sum(install(OUTPUT / src, HERE.parent / path) for src, path, _ in staged_surfaces(age))
+            print(f"Installed {count} changed surface textures at {age} Ma")
 
 
 if __name__ == "__main__":

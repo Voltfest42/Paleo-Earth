@@ -15,9 +15,9 @@
         "gridWidth": 8192,
         "origin": [4656, 512],
         "masks": [
-          {"file": "basalt_120.png", "frames": [120]},
-          {"file": "basalt_129.png", "frames": [129]},
-          {"file": "basalt_51.png", "frames": [51]}
+          {"file": "basalt_252ma.png", "frames": ["252ma"]},
+          {"file": "basalt_251ma.png", "frames": ["251ma"]},
+          {"file": "basalt_250ma.png", "frames": ["250ma"]}
         ],
         "target": {"lat": 57.5, "lon": 46, "distance": 1.65},
         "comparisons": [
@@ -51,16 +51,16 @@
         "gridWidth": 8192,
         "origin": [3872, 900],
         "masks": [
-          {"file": "basin_115.png", "frames": [115, 127, 126, 125, 124, 123]},
-          {"file": "basin_2.png", "frames": [2]}
+          {"file": "basin_005.5ma.png", "frames": ["005.5ma", "5590000bp", "5560000bp", "5440000bp", "5340000bp", "5330000bp"]},
+          {"file": "basin_005ma.png", "frames": ["005ma"]}
         ],
         "observations": {
-          "127": "The sea is starting to retreat. Look for exposed shallows along the Adriatic coast.",
-          "126": "More seabed is exposed around Sicily as the Mediterranean shrinks.",
-          "125": "Water has risen again in parts of the basin. Compare these lakes with the lower water at 5.5 Ma.",
-          "124": "The lakes have fallen again. The Atlantic is still cut off in this reconstruction.",
-          "123": "Atlantic water has returned. The glow marks the basin affected by the crisis, now filled with seawater.",
-          "2": "Deep time shows the 5 Ma sea here. Switch to Last 6 Ma to see the changing shoreline at this date."
+          "5590000bp": "The sea is starting to retreat. Look for exposed shallows along the Adriatic coast.",
+          "5560000bp": "More seabed is exposed around Sicily as the Mediterranean shrinks.",
+          "5440000bp": "Water has risen again in parts of the basin. Compare these lakes with the lower water at 5.5 Ma.",
+          "5340000bp": "The lakes have fallen again. The Atlantic is still cut off in this reconstruction.",
+          "5330000bp": "Atlantic water has returned. The glow marks the basin affected by the crisis, now filled with seawater.",
+          "005ma": "Deep time shows the 5 Ma sea here. Switch to Last 6 Ma to see the changing shoreline at this date."
         },
         "target": {"lat": 37, "lon": 16, "distance": 2.45},
         "comparisons": [
@@ -92,7 +92,7 @@
         "gridWidth": 8192,
         "origin": [7800, 272],
         "masks": [
-          {"file": "shelf_110.png", "frames": [110]},
+          {"file": "shelf_000.021ma.png", "frames": ["000.021ma"]},
           {"file": "shelf_21000bp.png", "frames": ["21000bp"]},
           {"file": "shelf_20500bp.png", "frames": ["20500bp"], "observation": "shelf"},
           {"file": "shelf_20000bp.png", "frames": ["20000bp"], "observation": "shelf"},

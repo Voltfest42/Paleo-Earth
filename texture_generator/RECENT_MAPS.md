@@ -2,7 +2,7 @@
 
 Open **Map Type** in the local app and choose **Last 100 ka**, **Last 500 ka** or **Last 6 Ma** on the timeline. Each map selects the nearest available reconstruction. The **Globe** date identifies a different displayed age, with midpoint ties going to the older frame. Text, events and gauges retain the selected age. When **Estimated globe** appears within the Quaternary, the map uses younger ice or climate patterns as analogues.
 
-Try 12.5 ka on Last 100 ka. The surface and topography both show 12.5 ka. Temperature and rainfall show 13 ka, with the 13 ka shoreline and continent outlines. At 21 ka every recent view uses the same date. The [numbered glacial event](LGM.md) remains available on Deep time.
+Try 12.5 ka on Last 100 ka. The surface and topography both show 12.5 ka. Temperature and rainfall show 13 ka, with the 13 ka shoreline and continent outlines. At 21 ka every recent view uses the same date. The [separate glacial event](LGM.md) remains available on Deep time.
 
 ## Sample counts per quality tier
 

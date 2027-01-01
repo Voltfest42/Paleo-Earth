@@ -1,6 +1,6 @@
 # Last Glacial Maximum at 21 ka
 
-In **Deep time**, the numbered 21 ka event uses the reconstruction described below. The zoomed timelines have a separate [recent surface](RECENT_SURFACES.md) and [recent thematic maps](RECENT_MAPS.md) for the same date, using ETOPO and the dated ice reconstruction.
+In **Deep time**, the `000.021ma` event uses the reconstruction described below. The zoomed timelines have a separate [recent surface](RECENT_SURFACES.md) and [recent thematic maps](RECENT_MAPS.md) for the same date, using ETOPO and the dated ice reconstruction.
 
 Click the displayed age and enter `21 ka` to jump to 21,000 years ago. Enter `0` to return to today. On Deep time, focus the slider at Today and press the left arrow once for the glacial maximum and again for 1 Ma. Playback runs continuously and can skip the exact 21 ka frame on coarser scales.
 
@@ -39,7 +39,7 @@ The builder stages 8192 × 4096 masters, eight masks and a provenance record in 
 
 ## Adding a dated reconstruction
 
-The browser, builders and package validator read [frames.json](../data/frames.json) in increasing order of `ma` (millions of years before present). A positive, unique `index` is the permanent filename suffix. Inserting a new age keeps the old IDs intact. The sequence begins with IDs 1, 110 and 2 at 0, 0.021 and 5 Ma.
+The browser, builders and package validator read [frames.json](../data/frames.json) in increasing order of `ma` (millions of years before present). A positive, unique `index` identifies the private source bake. IDs 1, 110 and 2 produce the public suffixes `000ma`, `000.021ma` and `005ma`. Keep the separate recent `21000bp` map and outline for the zoomed timelines.
 
 - A background frame participates in nearest-age selection. An `event` has its own exact stop and leaves the surrounding background selection intact. The optional `holdMs` setting adds a playback pause in milliseconds in both directions. Omit it for continuous playback.
 - Match the event ID and age in [keyframes.json](../data/keyframes.json), use `snapRadius: 0` and add a summary and wiki entry. The glacial entry uses `climateOverride: true` to retain its gauge data during reprocessing and `staticAudio: false` for on-demand speech.

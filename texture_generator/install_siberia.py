@@ -9,7 +9,7 @@ from reference_data import digest
 from regional_footprints import build_siberia
 from study_ash import ASH, CHANNELS
 from study_siberia import FEATURE, OUTPUT, PLATE, WEATHER, background
-from texture_layout import DEEP_SURFACE, install, surface_files
+from texture_layout import install, staged_surfaces
 
 
 def surface_sources(age):
@@ -30,9 +30,8 @@ def surface_sources(age):
                 or any(digest(rock / f"masters/{k}.png") != wide["input_masters"][k] for k in CHANNELS)):
             raise ValueError("Rebuild wider ash on the reviewed basalt")
 
-    for path, (fmt, mode, width) in surface_files(DEEP_SURFACE, index):
+    for rel, path, (fmt, mode, width) in staged_surfaces(age):
         # Ash changes the colour and roughness only. Use the same rock normals.
-        rel = path.replace(DEEP_SURFACE, "textures")
         channel = rel.split("/")[-1].split("_")[1]
         folder, info = (ash, wide) if age == 252 and channel in CHANNELS else (rock, record)
         src = folder / rel

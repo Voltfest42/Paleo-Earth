@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { textureKey } from './config.js';
 import { ageLabel, SCALES } from './timeline.js';
 
 // The age window for the highlight can be shorter than the full event.
@@ -6,7 +7,7 @@ import { ageLabel, SCALES } from './timeline.js';
 export function maskFor(site, ma, frame, mode) {
   const [younger, older] = site.view.visibleMa;
   if (!frame || ma < younger || ma > older || !site.view.maps.includes(mode)) return;
-  return site.byFrame.get(frame.index);
+  return site.byFrame.get(textureKey(frame.index));
 }
 
 async function readMask(url) {
@@ -453,7 +454,7 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
       if (!chapter.hidden) chapter.textContent = 'Read about the ' + article.label + ' →';
       const frame = globe.requestedFrame;
       const onSite = maskFor(pinned, ma, frame, globe.mapMode);
-      const note = onSite && pinned.view.observations?.[onSite.observation ?? frame.index];
+      const note = onSite && pinned.view.observations?.[onSite.observation ?? textureKey(frame.index)];
       const stop = pinned.view.comparisons.find(s => s.ma === (onSite ? frame.ma : ma));
       const {place, intervalMa} = pinned.event;
       const date = intervalMa ? intervalMa[1] + '–' + ageLabel(intervalMa[0]) : ageLabel(frame?.ma ?? ma);

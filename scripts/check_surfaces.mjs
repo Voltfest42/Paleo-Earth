@@ -166,6 +166,15 @@ assert.equal(c.texturePlan(.0265,'surface',100,true).frame.year,27000);
 assert.equal(c.texturePlan(.033,'surface',100,false).frame.year,34000);
 assert.equal(c.texturePlan(.1,'surface',1e6,false).frame.index,1);
 const count = frames.length;
+// Expected routes are independent of the loader. Deep time and recent maps
+// at 0 and 21 ka are different, but the 5, 5.5 and 6 Ma maps are shared.
+function expectedMap(age) {
+  if ([5.16,5.33,5.34,5.44,5.56,5.59,5.8].includes(age))
+    return ['recent', Math.round(age*1e6)+'bp'];
+  return ['deep_time', age===.021 ? '000.021ma' : age===5.5 ? '005.5ma' : String(age).padStart(3,'0')+'ma'];
+}
+assert.throws(()=>c.textureKey(999999),/Unknown texture frame/);
+for(const {index,ma} of frames) assert.equal(c.textureKey(index),expectedMap(ma)[1]);
 // Exercise all the files, including snapshots between Deep time key presses.
 const stops = [...new Set([...c.TIMELINE_STOPS,...frames.map(f=>f.ma)])].sort((a,b)=>a-b);
 assert.equal(c.getFrameForMa(.021).index,110);
@@ -236,19 +245,20 @@ for (const [q,s,r] of [['high',4,2],['medium',2,1],['low',1,1]]) {
   await globe.reloadTextures();
   for(const ma of stops) {
     await globe.setMa(ma,'direct');
-    const {index:i,ma:ageShown}=c.getFrameForMa(ma);
+    const {ma:ageShown}=c.getFrameForMa(ma);
+    const [period,key]=expectedMap(ageShown);
     assert.equal(globe._displayedMa, ageShown);
     for(const [tex,ch,k] of [[mat.map,'diffuse',s],[mat.normalMap,'normal',s],[mat.roughnessMap,'roughness',r]]) {
-      const expected=`textures/surface/deep_time/${q}/earth_${ch}_${k}k_${i}.jpg`;
+      const expected=`textures/surface/${period}/${q}/earth_${ch}_${k}k_${key}.jpg`;
       assert.equal(tex.url,expected);
       assert(!tex.disposed);
       assert.equal(tex.colorSpace,ch==='diffuse'?api.SRGBColorSpace:api.NoColorSpace);
       expectedPaths.add(expected);
     }
     const overlays = {
-      bordersMap: `textures/borders/${q}/earth_borders_${s}k_${i}.png`,
-      continentIdMap: `textures/continents_color_id/deep_time/medium/earth_continent_id_2k_${i}.png`,
-      continentOutlineMap: `textures/continents_outlines/deep_time/medium/earth_continent_outline_2k_${i}.png`
+      bordersMap: `textures/borders/${period}/${q}/earth_borders_${s}k_${key}.png`,
+      continentIdMap: `textures/continents_color_id/${period}/medium/earth_continent_id_2k_${key}.png`,
+      continentOutlineMap: `textures/continents_outlines/${period}/medium/earth_continent_outline_2k_${key}.png`
     };
     for (const [uniform,expected] of Object.entries(overlays)) {
       const tex=globe._customUniforms[uniform].value;
@@ -272,7 +282,7 @@ await globe.reloadTextures();
 for (const resolve of pending.splice(0)) resolve();
 await old;
 assert.equal(mat.normalMap.url,c.normalPath(14,65));
-assert.equal(globe._customUniforms.bordersMap.value.url,'textures/borders/medium/earth_borders_2k_14.png');
+assert.equal(globe._customUniforms.bordersMap.value.url,'textures/borders/deep_time/medium/earth_borders_2k_065ma.png');
 assert.equal((await globe._cache.getFrame(14,65)).normal, mat.normalMap);
 assert.equal(globe._displayedMa,65);
 
@@ -291,7 +301,8 @@ for (const mode of modes) {
       await globe.setMa(ma,'play');
       const {index:i,ma:ageShown}=c.getFrameForMa(ma);
       assert.equal(globe._displayedMa,ageShown);
-      assert.equal(mat.map.url,`textures/${mode}/deep_time/${q}/earth_diffuse_${s}k_${i}.jpg`);
+      const [period,key]=expectedMap(ageShown);
+      assert.equal(mat.map.url,`textures/${mode}/${period}/${q}/earth_diffuse_${s}k_${key}.jpg`);
       assert.equal(mat.map.colorSpace,api.SRGBColorSpace);
       assert.equal(mat.normalMap,null);
       assert.equal(mat.roughnessMap,null);
@@ -306,7 +317,7 @@ for (const mode of modes) {
   }
   const images=[...requested].filter(x=>x.endsWith('.jpg'));
   assert.equal(images.length,count*3);
-  assert(images.every(x=>x.startsWith(`textures/${mode}/deep_time/`) && x.includes('/earth_diffuse_')));
+  assert(images.every(x=>x.startsWith(`textures/${mode}/`) && x.includes('/earth_diffuse_')));
 }
 // A late temperature texture must never replace a more recently selected map.
 defer=true;
@@ -332,7 +343,7 @@ assert.equal(mat.roughnessMap.url,c.roughnessPath(1,0));
 assert.equal(mat.normalScale.x,2);
 assert.equal(globe._customUniforms.reliefGain.value,0);
 const good=mat.map;
-missing='textures/topography/deep_time/low/earth_diffuse_1k_1.jpg';
+missing='textures/topography/deep_time/low/earth_diffuse_1k_000ma.jpg';
 const warnings=[];
 ctx.console={warn:msg=>warnings.push(msg)};
 await globe.setMapMode('topography');
@@ -977,7 +988,7 @@ for (const mode of modes) {
   assert(!recentLoads().some(url=>url.includes('/surface/')));
   await globe.setMa(.0024,'direct',1e6);
   assert.equal(globe.displayedMa,0);
-  assert(mat.map.url.endsWith('_1.jpg'));
+  assert(mat.map.url.endsWith('_000ma.jpg'));
   assert.equal(parts['.map-scales'].children.length,mode==='topography'?4:5);
   await globe.setMa(.0024,'direct',100);
   await globe.setMapMode('surface');
@@ -1130,7 +1141,7 @@ assert.equal(warnings.length,3);
       const {frame}=c.texturePlan(ma,mode,1e6,false,true);
       assert.equal(frame.index,index);
       const mask=maskFor(traps,ma,frame,mode);
-      assert.equal(mask?.file,ma>=250 && ma<=252 ? 'basalt_'+index+'.png' : undefined);
+      assert.equal(mask?.file,ma>=250 && ma<=252 ? 'basalt_'+ma+'ma.png' : undefined);
     }
     assert.equal(c.texturePlan(253,mode,1e6,false,true).next.index,120);
     assert.equal(c.texturePlan(252,mode,1e6,false,true).next.index,129);
@@ -1143,7 +1154,7 @@ assert.equal(warnings.length,3);
   const groups = groupSites([bridge,basin,{...bridge}]);
   assert.equal(groups[0][0],5.5);
   assert.equal(groups[1][1].length,2);
-  assert.notEqual(bridge.byFrame.get(110),bridge.byFrame.get('21000bp'));
+  assert.notEqual(bridge.byFrame.get('000.021ma'),bridge.byFrame.get('21000bp'));
   for (const mode of ['surface',...modes]) for (const scale of SCALES) {
     const {frame} = c.texturePlan(.021,mode,scale.stepYears,false);
     assert.equal(frame.index,scale.stepYears===1e6 ? 110 : '21000bp');
@@ -1157,7 +1168,7 @@ assert.equal(warnings.length,3);
       const spec = maskFor(bridge,ma,sample,mode);
       assert.equal(!!spec, ma>=.01 && ma<=.021, mode+' '+ma+' Ma, '+scale.label);
       if (!spec) continue;
-      assert.equal(spec.file,'shelf_'+sample.index+'.png');
+      assert.equal(spec.file,'shelf_'+(sample.index===110?'000.021ma':sample.index)+'.png');
       assert(bridge.view.observations[spec.observation] || bridge.view.comparisons.some(s=>s.ma===sample.ma));
     }
   }
@@ -1173,8 +1184,8 @@ assert.equal(warnings.length,3);
         const mask = maskFor(basin,ma,frame,mode);
         assert.equal(!!mask,tick>=533 && tick<=560,mode+' '+ma+' Ma, step '+step);
         if (!mask) continue;
-        assert(frame.index === 115 || basin.view.observations[frame.index]);
-        if (step === 10000) assert.equal(mask,basin.byFrame.get(115));
+        assert(frame.index === 115 || basin.view.observations[expectedMap(frame.ma)[1]]);
+        if (step === 10000) assert.equal(mask,basin.byFrame.get('005.5ma'));
       }
     }
     assert(!maskFor(basin,5.329999,low,mode));
@@ -1183,7 +1194,7 @@ assert.equal(warnings.length,3);
     assert(!maskFor(basin,5.5,null,mode));
   }
   assert(!maskFor(basin,5.5,low,'unsupported'));
-  assert.notEqual(basin.byFrame.get(115),basin.byFrame.get(2));
+  assert.notEqual(basin.byFrame.get('005.5ma'),basin.byFrame.get('005ma'));
 
   // The actual raycast should give the UV at the centre, not the far side.
   ctx.document.createElement = () => ({getContext:()=>({clearRect(){}})});
@@ -1254,7 +1265,7 @@ assert.equal(warnings.length,3);
   assert.equal(g._globe.children.length,0);
   await enable(true);
   assert.equal(g._globe.children.length,1);
-  assert.deepEqual(maskLoads,['textures/events/messinian/basin_115.png']);
+  assert.deepEqual(maskLoads,['textures/events/messinian/basin_005.5ma.png']);
   assert.equal(buttons.children.length,1);
   assert.equal(pauses,0);
   const shader = g._globe.children[0].material;
@@ -1311,7 +1322,7 @@ assert.equal(warnings.length,3);
   defer = false;
   for(const resolve of pending.splice(0))resolve();
   await changing;
-  assert.equal(controls.regionObservation.textContent,basin.view.observations[125]);
+  assert.equal(controls.regionObservation.textContent,basin.view.observations['5440000bp']);
   for (let tick=560;tick>=533;tick--) {
     await slider.setMa(tick/100);
     assert(!dock.hidden && !card.hidden);
@@ -1319,13 +1330,13 @@ assert.equal(warnings.length,3);
     assert(controls.regionObservation.textContent);
     assert.equal(controls.regionComparisons.children[1]['aria-pressed'],String(g.displayedFrame.index===115));
   }
-  assert.equal(controls.regionObservation.textContent,basin.view.observations[123]);
+  assert.equal(controls.regionObservation.textContent,basin.view.observations['5330000bp']);
   await slider.setMa(5.32);
   assert(dock.hidden && card.hidden);
   assert.equal(g._globe.children.length,0);
   await slider.setMa(5.55,0);
   buttons.children[0].click();
-  assert.equal(controls.regionObservation.textContent,basin.view.observations[2]);
+  assert.equal(controls.regionObservation.textContent,basin.view.observations['005ma']);
   await slider.setMa(5.61);
   assert(dock.hidden && card.hidden);
   assert.equal(g._globe.children.length,0);

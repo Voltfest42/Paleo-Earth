@@ -2,16 +2,29 @@
 
 For the Holocene and Pleistocene through 2.58 Ma, see [Recent ice, coastlines and climate](RECENT.md) and [Recent surface previews and installation](RECENT_SURFACES.md). Baking stays offline. A separate install step prepares the textures for the zoomed timelines. See [Pliocene surfaces](PLIOCENE.md) for the separate 2.6–4.5 Ma series on Last 6 Ma.
 
-The [manifest](../data/frames.json) schedules 109 background frames from 0 to 540 Ma and ten special dates. Run `py -3.14 texture_generator/build_event.py` from the repository root to rebuild and install only the [21 ka Last Glacial Maximum](LGM.md) locally. The [nine dates between 5 and 6 Ma](RECONSTRUCTION.md#last-6-ma) have their own builder and installer. The offline viewer reads original maps from `../textures/surface_legacy/`. All paths are relative to this folder unless otherwise specified.
+The [manifest](../data/frames.json) schedules 109 background frames from 0 to 540 Ma and 12 additional dates. Run `py -3.14 texture_generator/build_event.py` from the repository root to rebuild and install only the [21 ka Last Glacial Maximum](LGM.md) locally. The [nine dates between 5 and 6 Ma](RECONSTRUCTION.md#last-6-ma) have their own builder and installer. The offline viewer reads original maps from `../textures/surface_legacy/`. All paths are relative to this folder unless otherwise specified.
 
 For new ages between the existing PaleoDEMs, see [Irregular ages with GPlates](RECONSTRUCTION.md). The [127 Ma comparison](output/reconstructions/127Ma/review.html) and [validation dashboard](output/reconstructions/validation/index.html) are local previews. They leave the application timeline unchanged.
+
+## Runtime texture names
+
+The [schedule](../data/frames.json) stores the map age in `ma` and a stable source ID in `index`. Keep existing IDs for the offline bakes, original source grids, overrides and review records. The [browser](../js/config.js) and [installer](../scripts/texture_layout.py) derive the public name from the selected reconstruction. For example, choosing 249 Ma uses the 250 Ma map and its `250ma` suffix.
+
+| Map | Folder | Example suffix |
+| --- | --- | --- |
+| Background and exact Deep time maps | `deep_time` | `000ma`, `000.021ma`, `065ma`, `252ma` |
+| Maps shared between Deep time and Last 6 Ma | `deep_time` | `005ma`, `005.5ma`, `006ma` |
+| Seven `detailOnly` reconstructions in the main schedule | `recent` | `5160000bp`, `5340000bp` |
+| Quaternary and Pliocene series | `recent` | `00000bp`, `21000bp`, `3200000bp` |
+
+Use three digits before the decimal point in Ma and at least five digits for integer years BP. Use the same key for each [event mask](../data/regional-events.json) and its matching frames. A shared mask takes the key of the first frame in its list. The [regional exporter](regional_footprints.py) keeps masks in `textures/events/<event>/`. Source IDs never determine the date or order on the timeline.
 
 ## Full timeline
 
 The staged output is in [output/timeline](output/timeline/). Open [review.html](output/timeline/review.html) alongside its `review-assets` and `textures` folders. Use the left and right arrow keys to step through time at the same camera angle, **N** to compare normal strengths 1.0 and 2.0, and **Space** to compare the original and new surfaces. The viewer loads only the selected age and quality. [overview.jpg](output/timeline/overview.jpg) shows every diffuse map in age order.
 
 - Each age has a folder named for its age in Ma, such as [305Ma](output/timeline/305Ma/). It holds three 16-bit 8192 x 4096 PNG masters, eight editable reference masks and the render metadata. Preserve changes in `overrides/<age>Ma/` using the [painting guide](overrides/README.md).
-- [textures](output/timeline/textures/) collects the 990 application JPEGs in three quality folders with the frame numbers expected by the renderer. Frame 1 corresponds to 0 Ma and frame 109 to 540 Ma. Frame 110 is the 21 ka event and uses the legacy 0 Ma map as its comparison. Normal and diffuse widths match at every tier. The shader applies the 2.0 scale once.
+- [textures](output/timeline/textures/) collects 990 private JPEGs in three quality folders keyed by source ID. Frame 1 corresponds to 0 Ma and frame 109 to 540 Ma. Frame 110 is the 21 ka event and uses the legacy 0 Ma map as its comparison. Normal and diffuse widths match at every tier. The shader applies the 2.0 scale once.
 - [inventory.csv](output/timeline/inventory.csv) records the source ages and mean weights of the masks after validation. These are averages over map pixels, not fractions of Earth's surface area.
 
 Use the local working data and downloaded sources described below. Run these commands from the **repository root**. The first command rebuilds the 109 background frames and 21 ka. It leaves the GPlates reconstructions alone. Choose the worker count according to available memory and CPU capacity. A single worker is the default.
@@ -28,7 +41,7 @@ For a correction, use `timeline.py --ages 120 125` to replace only those two age
 
 Open **Map Type** and choose **Topography**, **Temperature** or **Rainfall** to replace the surface. Select **Surface** to restore it. The previews use the present-day maps at a fixed viewing angle. The three thematic maps each load one diffuse JPEG per frame. They share the surface resolution settings of 4096 x 2048, 2048 x 1024 and 1024 x 512. The biome surface keeps its normals and roughness. Political borders and continent outlines work independently on any map.
 
-For the three zoomed timelines, see [Quaternary maps](RECENT_MAPS.md). The following sources and commands describe the main numbered frames.
+For the three zoomed timelines, see [Quaternary maps](RECENT_MAPS.md). The following sources and commands describe the main background frames and the Deep time glacial map.
 
 For the 109 background frames, all three maps use the same signed PaleoDEM sampled on the surface generator's 8192 x 4096 grid. The original elevation grid has 0.1-degree spacing. The working copy suppresses isolated wrap spikes surrounded by deeper water and uses the reviewed Pacific masks and New Zealand clone coordinates. The five compact files in `topography_edits/` contain the original target coordinates, donor coordinates and opacity from `output/nz-clone/brushes/`. These visual repairs leave the source DEMs intact. Strictly positive elevation counts as land. This shows bedrock geography, so the outline can differ from ice-covered areas and lakes on the surface map.
 
@@ -50,15 +63,15 @@ Open [the offline map review](output/maps/review.html) directly in a browser. Us
 
 ### Preparing a staging release
 
-Work from the **repository root** with Node.js 24 and the generator dependencies available. After reviewing a numbered surface bake, copy the approved JPEGs from `texture_generator/output/timeline/textures/` into the matching tiers under `textures/surface/deep_time/`. Use the [recent installer](RECENT_SURFACES.md#build-and-install) for year-based surfaces and continent maps. Then [bake recent topography and climate](RECENT_MAPS.md#rebuild).
+Work from the **repository root** with Node.js 24 and the generator dependencies available. For an approved background bake, run `py -3.14 texture_generator/check_timeline.py --ages 305 --install` with the selected age or ages. This checks the private bakes and installs the surfaces under their public names. Use the dedicated [GPlates and event installers](RECONSTRUCTION.md) for reconstructed dates and the weathered 250 Ma surface. Use the [recent installer](RECENT_SURFACES.md#build-and-install) for year-based surfaces and continent maps. Then [bake recent topography and climate](RECENT_MAPS.md#rebuild).
 
-For each base map and continent layer, put the time group (`deep_time` or `recent`) before the quality folder. Both continent layers currently share their 2K maps in `medium`. Political borders stay in `textures/borders/{high,medium,low}`. Empty tiers have a `.gitkeep` file so that Git preserves them. Packaging skips these markers and leaves the application folders unchanged.
+For each base map, border and continent layer, put the time group (`deep_time` or `recent`) before the quality folder. Both continent layers currently share their 2K maps in `medium`. Quaternary maps borrow the `000ma` political borders and Pliocene maps borrow the `005ma` geography. The seven Last 6 Ma detail frames have their own political lines in `textures/borders/recent/`. Empty tiers have a `.gitkeep` file so that Git preserves them. Packaging skips these markers and leaves the application folders unchanged.
 
-Run `py -3.14 scripts/package_surfaces.py` to validate 3,249 surface JPEGs, 2,817 thematic JPEGs, 357 border PNGs and 698 continent PNGs and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent map across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
+Run `py -3.14 scripts/package_surfaces.py` to validate 3,267 surface JPEGs, 2,835 thematic JPEGs, 363 border PNGs, 702 continent PNGs and 39 event masks and create `scratch/staging-release/<revision>/site`. Changes to any included texture, stylesheet, module, data file or entry page change the revision. The package includes the continent maps and uses existing audio and other media on staging. It excludes the legacy set and future overlays. The loader test checks the main schedule, every recent map across all tiers, zoom changes, layers, slow playback and failed requests. Run `node --no-warnings --experimental-vm-modules scripts/check_surfaces.mjs` to test the root app independently.
 
 Use `py -3.14 scripts/deploy_staging.py <revision>` to check package hashes locally. Adding `--deploy` publishes to `dev.paleo-earth.com` using the active AWS CLI credentials. The command verifies the staging destination, backs up the old HTML, uploads the active folders and versioned JS and data, refreshes the texture paths in CloudFront and checks file sizes and sample downloads before replacing the page. Browsers can cache textures for five minutes.
 
-The old versioned surface folder stays available for rollback of the initial migration. Later updates overwrite the same surface, thematic and border keys. To roll those back, republish the previous package including the textures. Restoring the HTML alone only changes which code and data the browser loads.
+For the Phase 5.5 migration, keep the old numbered objects available for the previous release during staging review. The new names all include units. The uploader leaves older objects in place. Later updates overwrite the same surface, thematic and border keys. To roll those back, republish the previous package including the textures. Restoring the HTML alone only changes which code and data the browser loads.
 
 ### Comparing surface detail over time
 
@@ -132,7 +145,7 @@ The full outputs for each age follow the same layout as the modern reference. Fo
 - The [masters](output/0Ma/masters/) are lossless 8192 × 4096 PNGs, 16 bits per channel. Import diffuse as sRGB. Treat the OpenGL tangent-space normal map (+Y north) and grayscale roughness as non-color data.
 - The [masks](output/0Ma/masks/) are 8-bit grayscale PNGs at master resolution. See the [editing guide](overrides/README.md) for persistent corrections.
 
-The web exports go to `output/0Ma/textures/` with the app's filenames. All quality tiers come from the same masters. They are staged for review only.
+The web exports go to `output/0Ma/textures/` with the private source IDs. All quality tiers come from the same masters. They are staged for review only.
 
 | Tier | Diffuse | Normal | Roughness |
 | --- | --- | --- | --- |

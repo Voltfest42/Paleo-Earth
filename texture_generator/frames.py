@@ -43,6 +43,20 @@ def frame_id(age):
     return FRAMES[age]["index"]
 
 
+def texture_key(row):
+    """Public suffix for a manifest row. Source archives keep their numeric IDs."""
+    age = row["ma"]
+    if row.get("detailOnly"):
+        return f"{round(age * 1_000_000):05d}bp"
+    whole, _, fraction = str(age).partition(".")
+    fraction = fraction.rstrip("0")
+    return whole.zfill(3) + ("." + fraction if fraction else "") + "ma"
+
+
+def frame_key(age):
+    return texture_key(FRAMES[age])
+
+
 def parse_age(value):
     age = float(value)
     return FRAMES[age]["ma"] if age in FRAMES else age

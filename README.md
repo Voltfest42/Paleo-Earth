@@ -27,7 +27,7 @@
   - Click the age to enter a date such as `14,500 years`, `8.2 ka` or `2.5 Ma`. Dates between ticks are preserved. Arrow keys move to the next tick or reconstruction. Left moves into the past and right toward today. Click the active playback button to pause. One full pass takes 24 seconds in either direction.
   - The ribbon uses [ICS divisions](https://stratigraphy.org/ICSchart/ChronostratChart2024-12.pdf) appropriate to the visible time span. The colored periods are clickable. The selected age drives the summary and chat context independently of the available globe frames.
   - The **Globe** date appears when the rendered map represents another age. A finer timeline does not imply a new coastline, ice extent or climate simulation at every step.
-  - All four maps use [recent reconstructions](texture_generator/RECENT_MAPS.md) through 2.58 Ma on the three zoomed timelines. Last 100 ka offers 111 surfaces, 77 topographic maps and 62 dates each for temperature and rainfall. From 120 ka to 2.58 Ma the **Estimated globe** label flags the use of younger ice and climate maps as analogues. Deep time uses the numbered frames. Zooming or changing maps preserves the selected age.
+  - All four maps use [recent reconstructions](texture_generator/RECENT_MAPS.md) through 2.58 Ma on the three zoomed timelines. Last 100 ka offers 111 surfaces, 77 topographic maps and 62 dates each for temperature and rainfall. From 120 ka to 2.58 Ma the **Estimated globe** label flags the use of younger ice and climate maps as analogues. Deep time uses its own age-labelled reconstructions. Zooming or changing maps preserves the selected age.
   - **Last 6 Ma** adds [12 Pliocene surface and climate maps](texture_generator/PLIOCENE.md) between 2.6 and 4.5 Ma. They use the 5 Ma terrain. Try 2.7 and 2.8 Ma over northern North America. From 6 Ma, move towards today through 5.59, 5.56 and 5.5 Ma to see the sea retreat. Compare 5.44 and 5.34 Ma with the refilled Mediterranean at 5.33 Ma. Arrow keys move in 10 ka steps here.
 - **Paleoclimate Gauges ($\text{O}_2$, $\text{CO}_2$, Global Temperature):**
   - Gauges follow the selected date across all three recent timelines. **Gauge estimates** marks interpolated readings. The displayed map can have a different date. A dash indicates missing data.
@@ -55,7 +55,7 @@ The frontend is built with **native ES Modules** and **Three.js (`v0.168`)** via
   - Preloads one neighbouring frame in the direction of travel within the active schedule. During recent playback, a slow connection can skip intermediate samples to catch up with the current date.
 - **Spherical UV Raycasting & Color-ID Picking ([`js/globe.js`](js/globe.js), [`js/app.js`](js/app.js)):**
   - Pointer movement casts a `THREE.Raycaster` ray against the visible side of the globe. [Regional events](js/regions.js) test that surface location against the same distance mask that the shader uses for the glowing outline. They take precedence over continent tooltips.
-  - The `uv` coordinate is sampled against an offscreen 2D `<canvas>` holding the current time slice's `earth_continent_id_2k_<index>.png` map, using Euclidean RGB distance matching to identify and highlight ancient continents in $O(1)$ time without needing 3D polygon meshes for each time step.
+  - The `uv` coordinate is sampled against an offscreen 2D `<canvas>` holding the current time slice's `earth_continent_id_2k_<age>.png` map, using Euclidean RGB distance matching to identify and highlight ancient continents in $O(1)$ time without needing 3D polygon meshes for each time step.
 
 ### 2. Serverless Backend & Cloud Infrastructure ([`template.yaml`](template.yaml), [`lambda/handler.py`](lambda/handler.py))
 - **Content Delivery & Security:**
@@ -105,7 +105,7 @@ Paleo Earth/
 │   └── requirements.txt        # Python Lambda dependencies
 ├── textures/
 │   ├── surface/                # Diffuse, normal and roughness JPEGs by time group and quality
-│   ├── borders/                # Political border PNGs in high, medium and low
+│   ├── borders/                # Political border PNGs by time group and quality
 │   ├── events/                 # Cropped greyscale outline masks grouped by event
 │   ├── surface_legacy/         # Original JPEGs for offline comparison
 │   ├── rainfall/               # Mean daily precipitation in mm/day
@@ -123,9 +123,11 @@ Paleo Earth/
 └── texture_generator/          # Surface generation, overrides and offline review
 ```
 
-The globe loads one base map at a time. Surface, topography, temperature and rainfall share 121 numbered frames per quality tier (4K, 2K and 1K). Each tier adds 242 recent surfaces, 196 topographic maps and 193 maps each for temperature and rainfall. These totals include the 12 [Pliocene dates](texture_generator/PLIOCENE.md) that share the 5 Ma topography. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
+The globe loads one base map at a time. Surface, topography, temperature and rainfall share 114 `deep_time` frames per quality tier (4K, 2K and 1K). Each tier adds 249 `recent` surfaces, 203 topographic maps and 200 maps each for temperature and rainfall. These totals include the 12 [Pliocene dates](texture_generator/PLIOCENE.md) that share the 5 Ma topography. Political borders remain optional on all four maps. See [main map sources](texture_generator/README.md#topography-and-climate-maps) and [recent map sources and limitations](texture_generator/RECENT_MAPS.md).
 
-The four base maps and both continent layers use `textures/<layer>/<time group>/<quality>/`. The time group is `deep_time` for numbered frames, including frame 110 at 21 ka, and `recent` for dates ending in `bp`. Each has `high`, `medium` and `low` folders. The continent layers share the 2K files in `medium` at every quality setting. Borders and legacy surfaces retain their existing quality folders. The [regional masks](textures/events/) use one resolution across all three tiers. See [how to regenerate them](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma).
+The four base maps, political borders and both continent layers use `textures/<layer>/<time group>/<quality>/`. Files take the age of the reconstructed map. For example, `earth_diffuse_4k_252ma.jpg` is the 252 Ma surface. The two 21 ka maps use `deep_time` with `000.021ma` and `recent` with `21000bp`. Both timelines share `005ma`, `005.5ma` and `006ma`. The seven extra Last 6 Ma maps use `recent`, including `5340000bp` and `5330000bp` on either side of the flood. See the [naming rules](texture_generator/README.md#runtime-texture-names).
+
+The continent layers share the 2K files in `medium` at every quality setting. The offline `surface_legacy` comparison retains its original filenames. The [regional masks](textures/events/) use one resolution across all three tiers. See [how to regenerate them](texture_generator/RECONSTRUCTION.md#messinian-lowstand-at-55-ma).
 
 See the [staging instructions](texture_generator/README.md#preparing-a-staging-release) for package validation and deployment.
 

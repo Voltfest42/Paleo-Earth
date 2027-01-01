@@ -7,7 +7,6 @@ import numpy as np
 
 import basalt
 import study_siberia as s
-from frames import FRAMES
 
 
 class FloodBasalt(TestCase):
@@ -20,7 +19,8 @@ class FloodBasalt(TestCase):
         self.assertEqual(width, s.WIDTH)
         centroids = []
         for age, spec in zip((252, 251, 250), view["masks"], strict=True):
-            self.assertEqual(spec["frames"], [FRAMES[age]["index"]])
+            self.assertEqual(spec["frames"], [f"{age}ma"])
+            self.assertEqual(spec["file"], f"basalt_{age}ma.png")
             mask = cv2.imread(str(root / "textures/events/siberian-traps" / spec["file"]), cv2.IMREAD_UNCHANGED)
             self.assertEqual(mask.shape, (416, 832))
             self.assertEqual(mask.dtype, np.uint8)

@@ -9,7 +9,7 @@ import numpy as np
 import earth
 import messinian
 import topography
-from frames import FRAMES
+from frames import FRAMES, frame_key
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "textures/events/messinian"
@@ -79,7 +79,7 @@ def bering_point(view, lon, lat):
 def bering_shelf(view, frame):
     """Highlight the connected shelf exposed at 21 ka and underwater today."""
     past, today = {
-        110: ("timeline/0.021Ma", "timeline/0Ma"),
+        frame_key(.021): ("timeline/0.021Ma", "timeline/0Ma"),
         "21000bp": ("recent/surfaces/8192/21000bp", "recent/surfaces/8192/00000bp")
     }[frame]
 
@@ -138,7 +138,7 @@ def save(path, mask, tolerance=1.6):
 
 def build_messinian(view):
     x, y = view["origin"]
-    ages = {row["index"]: age for age, row in FRAMES.items()}
+    ages = {frame_key(age): age for age in FRAMES}
     for spec in view["masks"]:
         # The first listed frame supplies the shared outline.
         reference = None
@@ -159,8 +159,8 @@ def build_bering(view):
     for spec in view["masks"]:
         frame, = spec["frames"]
         path = BERING / spec["file"]
-        if frame in (110, "21000bp"):
-            save(path, shelf if frame == "21000bp" else bering_shelf(view, 110))
+        if frame in (frame_key(.021), "21000bp"):
+            save(path, shelf if frame == "21000bp" else bering_shelf(view, frame))
         else:
             land = bering_land(view, f"recent/surfaces/8192/{frame}")
             save(path, bering_shores(view, shelf, land), tolerance=.75)
@@ -175,9 +175,9 @@ def build_siberia(view):
         study = ROOT / f"texture_generator/output/siberia/{age}Ma"
         record = json.loads((study / "study.json").read_text())
         grid = record["view"]
-        frame = FRAMES[age]["index"]
+        frame = frame_key(age)
         name = f"basalt_{frame}.png"
-        if (record["ma"] != age or record["index"] != frame or grid["gridWidth"] != view["gridWidth"]
+        if (record["ma"] != age or record["index"] != FRAMES[age]["index"] or grid["gridWidth"] != view["gridWidth"]
                 or {"file":name, "frames":[frame]} not in view["masks"]):
             raise ValueError(f"Check Siberian outline registration at {age} Ma")
         x, y = np.array(grid["origin"]) - origin

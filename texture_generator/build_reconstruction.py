@@ -9,7 +9,7 @@ from PIL import Image
 import build_event
 import climate_maps
 import earth
-from frames import FRAMES, frame_id, parse_age
+from frames import FRAMES, frame_key, parse_age
 import generate
 import messinian
 import paleoland
@@ -17,7 +17,7 @@ from plate_model import BORDERS, OUTPUT, Model, political_lines
 from reconstruct import NATIVE, Reconstruction, area_fraction, bracket, terrain, warp
 from reference_data import HERE, digest
 import topography
-from texture_layout import continent_files, install, texture_layout
+from texture_layout import continent_files, frame_files, install, texture_layout
 
 ROOT = HERE.parent
 WIDTH = generate.MASTER_WIDTH
@@ -28,12 +28,17 @@ def name(age):
 
 
 def source_ids(age):
-    path, _ = next(continent_files(frame_id(age)))
+    path, _ = next(continent_files(frame_key(age)))
     return ROOT / path
 
 
-def candidate_path(directory, site_path):
+def candidate_path(directory, site_path, index=None):
     """Keep earlier private bakes and their recorded checksums usable in place."""
+    # Private bakes use their source ID, deep_time and ungrouped borders.
+    if index is not None:
+        stem, ext = site_path.rsplit(".", 1)
+        site_path = f"{stem.rsplit('_', 1)[0]}_{index}.{ext}".replace("/recent/", "/deep_time/")
+    site_path = site_path.replace("textures/borders/deep_time/", "textures/borders/")
     if (directory / "textures/surface/high").is_dir():
         if site_path.startswith("textures/continents_"):
             return site_path.replace("/deep_time/medium", "")
@@ -108,7 +113,7 @@ def save_maps(age, directory, index, settings, dem, land, fields, water_level=No
 
 def verify(directory, index):
     layout = {candidate_path(directory, path): spec
-              for path, spec in texture_layout([{"index": index}]).items()}
+              for path, spec in frame_files(index)}
     names = {path.relative_to(directory).as_posix() for path in (directory / "textures").rglob("*")
              if path.is_file()}
     if names != layout.keys():
@@ -190,7 +195,7 @@ def scheduled_sources(age):
         raise ValueError(f"Candidate textures changed after baking at {age} Ma")
     sources = {}
     for path in texture_layout([row]):
-        source = candidate_path(directory, path)
+        source = candidate_path(directory, path, row["index"])
         sources[path] = directory / source, hashes[source]
     return sources
 

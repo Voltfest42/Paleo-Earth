@@ -7,7 +7,7 @@ import re
 from urllib.parse import quote
 
 import review
-from frames import FRAMES, parse_age
+from frames import FRAMES, frame_key, texture_key, parse_age
 from reference_data import HERE
 
 ROOT = HERE.parent
@@ -42,8 +42,8 @@ def candidate_schedule(folders, references=()):
             events[age] = meta["event"]
         ages.add(age)
         # A same-age background comparison must not inherit the lowstand key.
-        rows[age] = dict(ma=age, index=idx, exactOnly=True,
-                         scenario=FRAMES.get(age, {}).get("scenario") if age in events else None)
+        rows[age] = {**FRAMES.get(age, {}), "ma": age, "index": idx, "exactOnly": True,
+                     "scenario": FRAMES.get(age, {}).get("scenario") if age in events else None}
     return sorted(ages), [rows[a] for a in sorted(rows)], roots, events
 
 
@@ -75,7 +75,8 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
                     raise FileNotFoundError(path)
                 links[age] = quote(Path(os.path.relpath(path, target.parent)).as_posix())
     tier, size = ("high", 4) if candidate else ("medium", 2)
-    ids = {row["ma"]: row["index"] for row in rows if row["ma"] in ages}
+    ids = {row["ma"]: texture_key(row) for row in rows if row["ma"] in ages}
+    candidate_ids = {row["ma"]: row["index"] for row in rows if row["ma"] in roots}
     if recent:
         ids = {year / 1e6: f"{year:05d}bp" for year in RECENT_BP}
     if pliocene:
@@ -95,10 +96,10 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
     for ma in ages:
         root = roots.get(ma, ROOT)
         suffix = ids[ma]
-        period = "recent" if str(suffix).endswith("bp") else "deep_time"
-        terrain = FRAMES[5]["index"] if pliocene and 2.58 < ma < 5 else suffix
+        period = "recent" if suffix.endswith("bp") else "deep_time"
+        terrain = frame_key(5) if pliocene and 2.58 < ma < 5 else suffix
         def image(name, mime):
-            source = candidate_path(root, name) if ma in roots else name
+            source = candidate_path(root, name, candidate_ids[ma]) if ma in roots else name
             return review.url((root / source).read_bytes(), mime)
 
         for mode in ("surface", "topography", "temperature", "rainfall"):
@@ -111,8 +112,9 @@ def build(target, initial=0, *, candidate=None, series=(), references=(), recent
                 name = f"textures/{mode}/{period}/{tier}/earth_{channel}_{k}k_{suffix}.jpg"
                 maps[name] = image(name, "image/jpeg")
         if roots or (pliocene and terrain == suffix):
-            border = FRAMES[0]["index"] if period == "recent" else suffix
-            for name in (f"textures/borders/{tier}/earth_borders_{size}k_{border}.png",
+            border = frame_key(0) if pliocene and ma <= 2.58 else suffix
+            border_period = "recent" if border.endswith("bp") else "deep_time"
+            for name in (f"textures/borders/{border_period}/{tier}/earth_borders_{size}k_{border}.png",
                          f"textures/continents_color_id/{period}/medium/earth_continent_id_2k_{suffix}.png",
                          f"textures/continents_outlines/{period}/medium/earth_continent_outline_2k_{suffix}.png"):
                 maps[name] = image(name, "image/png")

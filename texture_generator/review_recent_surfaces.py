@@ -7,6 +7,7 @@ from PIL import Image
 
 from build_recent_surfaces import OUT, key, read_mask, tiers
 from generate import CHANNELS, TIERS
+from frames import frame_key
 from reference_data import HERE
 from review import renderer, url, normal_scales
 
@@ -44,8 +45,8 @@ def compare_steps(root, records):
     def difference(a,b):
         return round(float(np.average(cv2.absdiff(a,b).mean(axis=(1,2)), weights=weights)), 4)
 
-    today = read(APP / "medium/earth_diffuse_2k_1.jpg")
-    lgm = read(APP / "medium/earth_diffuse_2k_110.jpg")
+    today = read(APP / f"medium/earth_diffuse_2k_{frame_key(0)}.jpg")
+    lgm = read(APP / f"medium/earth_diffuse_2k_{frame_key(.021)}.jpg")
     report = {"metric": "Mean absolute change in 8-bit RGB, weighted by spherical area, 2048 x 1024",
               "app_today_to_app_21000": difference(today, lgm), "steps": []}
     previous = None
@@ -86,7 +87,7 @@ def write(width, ages):
                 raise ValueError(f"Cannot encode {name}")
             masks[name] = url(encoded.tobytes(), "image/png")
         write_pack(root, slug + "-masks", masks)
-    for slug, suffix in (("app-now",1), ("app-lgm",110)):
+    for slug, suffix in (("app-now",frame_key(0)), ("app-lgm",frame_key(.021))):
         for quality in tiers(width):
             pack(root, slug, quality, APP, suffix)
     compare_steps(root, records)

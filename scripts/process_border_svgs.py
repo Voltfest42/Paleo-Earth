@@ -17,6 +17,9 @@ Usage examples:
     # Process all frames into standard 8K (8192x4096):
     python scripts/process_border_svgs.py --res 8k
 
+    # Export age-labelled 4K PNGs for review:
+    python scripts/process_border_svgs.py --naming web --res 4k
+
     # Process all frames formatted for Blender sequence (earth_borders_1.png .. earth_borders_109.png):
     python scripts/process_border_svgs.py --naming blender
 
@@ -245,6 +248,12 @@ def determine_output_filename(
         if ma is not None:
             return f"earth_borders_{ma:.2f}Ma.png"
         return f"{stem}.png"
+    elif naming_scheme == "web":
+        from texture_layout import FRAMES, texture_key
+        if ma is None:
+            raise ValueError(f"Missing age on {svg_path.name}")
+        key = texture_key(FRAMES.get(ma, {"ma": ma}))
+        return f"earth_borders_{res_suffix}_{key}.png"
     else:
         return f"{stem}_cropped.png"
 
@@ -461,9 +470,9 @@ def main():
     )
     parser.add_argument(
         "--naming",
-        choices=["blender", "cropped", "standard", "ma"],
+        choices=["blender", "cropped", "standard", "ma", "web"],
         default="blender",
-        help="Output filename pattern: 'blender' (earth_borders_{index}.png, default), 'cropped' (snapshot_0.00Ma_cropped.png), 'standard' (snapshot_0.00Ma.png), 'ma' (earth_borders_{ma}Ma.png)",
+        help="Output pattern: 'blender' (numbered, default), 'cropped', 'standard', 'ma' or 'web' (e.g. earth_borders_4k_065ma.png)",
     )
     parser.add_argument(
         "--pad",

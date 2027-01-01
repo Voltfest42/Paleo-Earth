@@ -20,6 +20,18 @@ const links = series ? data('reviews') : {};
 const candidates = series ? Object.entries(links) : [[data('initial'),'review.html']];
 const hashes = {};
 const scheduled = JSON.parse(fs.readFileSync(new URL('../data/frames.json',import.meta.url)));
+// Old embedded viewers and private bake hashes can still use source IDs.
+const rows = new Map(scheduled.map(row=>[row.index,row]));
+function publicPath(file) {
+  const match = file.match(/_(\d+)\.(jpg|png)$/);
+  if (!match) return file;
+  const {ma,detailOnly} = rows.get(Number(match[1]));
+  const key = detailOnly ? Math.round(ma*1e6)+'bp' : String(ma).replace(/^\d+/,n=>n.padStart(3,'0'))+'ma';
+  const period = detailOnly ? 'recent' : 'deep_time';
+  const folder = file.split('/')[1];
+  const tier = folder.startsWith('continents_') ? 'medium' : file.split('/').at(-2);
+  return `textures/${folder}/${period}/${tier}/${path.basename(file).replace(match[0], '_'+key+'.'+match[2])}`;
+}
 const references = new Set(scheduled.map(f=>f.ma));
 const legacyKey = html.includes('id="basinKey"');
 for (const [ma,link] of candidates) {
@@ -37,7 +49,8 @@ for (const [ma,link] of candidates) {
     assert(scheduled.some(f=>f.source==='gplates' && f.ma===meta.ma && f.index===meta.index));
     references.delete(meta.ma);
   }
-  Object.assign(hashes,meta.output_sha256);
+  if (!rows.has(meta.index)) rows.set(meta.index,meta);
+  for (const [file,hash] of Object.entries(meta.output_sha256)) hashes[publicPath(file)]=hash;
 }
 assert.equal(ages.length,new Set(ages).size);
 assert(ages.every((age,i)=> i===0 || age > ages[i-1]));
@@ -52,13 +65,8 @@ assert.equal(Object.keys(maps).length,pliocene ? 4*9+(ages.length-4)*5 : 9*ages.
 for (const [file,url] of Object.entries(maps)) {
   const bytes = Buffer.from(url.split(',')[1], 'base64');
   const hash = createHash('sha256').update(bytes).digest('hex');
-  // Saved viewers and private bakes can predate the deep_time directory.
-  const continent = file.startsWith('textures/continents_');
-  const segment = continent ? '/deep_time/medium/' : '/deep_time/';
-  const oldFile = file.replace(segment, '/');
-  const installed = pliocene || file.startsWith('textures/borders/') ? file :
-    oldFile.replace(/^(textures\/[^/]+)\//, '$1'+segment);
-  const expected = hashes[file] ?? hashes[oldFile] ??
+  const installed = publicPath(file);
+  const expected = hashes[installed] ??
     createHash('sha256').update(fs.readFileSync(new URL('../'+installed,import.meta.url))).digest('hex');
   assert.equal(hash,expected,file);
   names.set(url,file);

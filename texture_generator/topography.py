@@ -8,7 +8,7 @@ import numpy as np
 import paratethys
 from PIL import Image
 
-from frames import BASE_AGES as AGES, FRAMES, frame_id, parse_age
+from frames import BASE_AGES as AGES, FRAMES, frame_id, frame_key, parse_age
 from earth import load_dem, resize
 from generate import MASTER_WIDTH, TIERS, ocean_selection, read_settings
 from reference_data import HERE, WORK
@@ -112,7 +112,7 @@ def elevation(age, *, include_ice=False):
 def save_diffuse(root, tier, age, pixels, quality, *, index=None):
     folder = root / tier
     folder.mkdir(parents=True, exist_ok=True)
-    suffix = frame_id(age) if index is None else index
+    suffix = frame_key(age) if index is None else index
     path = folder / f"earth_diffuse_{TIERS[tier][0]//1024}k_{suffix}.jpg"
     tmp = path.with_suffix(".tmp.jpg")
     Image.fromarray(pixels).save(tmp, quality=quality, subsampling=0, optimize=True)

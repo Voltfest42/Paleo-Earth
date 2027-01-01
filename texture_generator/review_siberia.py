@@ -9,18 +9,19 @@ import generate
 import review
 import study_ash as ash
 from build_reconstruction import candidate_path
+from frames import frame_key
 from reference_data import HERE, digest
 from study_siberia import OUTPUT, WEATHER, background
 
 
 def original(directory, age, tier, key, width, index):
-    name = f"textures/surface/deep_time/{tier}/earth_{key}_{width//1024}k_{index}.jpg"
+    name = f"textures/surface/deep_time/{tier}/earth_{key}_{width//1024}k_{frame_key(age)}.jpg"
     if age == 250:
         # The installed 250 Ma frame now includes the weathered flows.
         return review.map_path(directory.parent, index, tier, key)
     if age == 255:
         return HERE.parent / name
-    return directory / candidate_path(directory, name)
+    return directory / candidate_path(directory, name, index)
 
 
 def board(height):
