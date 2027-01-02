@@ -410,8 +410,7 @@ html, body {
 }
 #regionBrowser p { padding: 9px 10px 13px; color: #b6c8df; }
 #regionHere { min-height: 52px; }
-#regionBrowser .region-date { padding-bottom: 5px; }
-#regionBrowser h4 { padding: 6px 10px 0; color: #ffd180; font-size: 12px; }
+#regionAll button { margin-bottom: 5px; }
 #regionBrowser button span { min-width: 0; overflow-wrap: anywhere; }
 #regionBrowser small { display: block; font-size: 11px; color: #b9c9de; font-weight: 400; margin-top: 3px; }
 #regionBrowser strong { margin-left: auto; font-size: 12px; color: #ffd180; white-space: nowrap; }
@@ -449,6 +448,7 @@ html, body {
   box-shadow: 0 6px 26px #0007;
   pointer-events: auto;
 }
+#regionalSites:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; }
 #regionalSites button, #regionTooltip {
   padding: 9px 13px;
   border-radius: 22px;
@@ -537,7 +537,7 @@ html, body {
 #regionComparisons button[aria-pressed="true"] { border-color: #eab355; color: var(--gold); background: #362d20; }
 #regionalCard p { margin: 9px 0 0; }
 #regionStory { color: #c9d6e8; }
-#regionalCard #regionChapter {
+#regionalCard :is(#regionChapter, #regionSwitch) {
   margin-top: 6px;
   padding: 7px 0;
   text-align: left;
@@ -546,7 +546,8 @@ html, body {
   background: none;
   border: 0;
 }
-#regionChapter:hover { text-decoration: underline; }
+#regionalCard #regionSwitch { margin-top: 2px; padding-block: 6px; }
+:is(#regionChapter, #regionSwitch):hover { text-decoration: underline; }
 #regionCaveat, #regionSources { font-size: 12px; color: #a4b8ce; }
 #regionSources {
   display: flex;
@@ -2452,7 +2453,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   #regionBrowser h3 { padding: 5px 8px 2px; }
   #regionBrowser p { padding: 4px 8px; }
   #regionHere { min-height: 0; }
-  #regionBrowser .region-date { padding-bottom: 0; }
+  #regionAll button { margin-bottom: 0; }
   #regionBrowser button { min-height: 36px; padding: 4px 8px; }
   #regionBrowser small { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 }

@@ -195,7 +195,10 @@ def build_siberia(view):
 
 
 if __name__ == "__main__":
+    import kpg
     builders = {"messinian": build_messinian, "bering": build_bering, "siberian-traps": build_siberia}
+    for site in kpg.CROPS:
+        builders[site] = lambda view, site=site: kpg.build_masks(site, view)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--event", choices=builders, help="Build just this event")
     args = parser.parse_args()

@@ -165,6 +165,10 @@ for(const age of ages){
       assert.equal(basin,!!events[age] && radio.value==='topography');
       if (events[age]) assert(get('viewStatus').textContent.includes(events[age].name));
     }
+    if (globe.displayedFrame?.scenario === 'impact-winter' && radio.value !== 'surface') {
+      const label = {temperature:'brief impact winter',rainfall:'background rainfall',topography:'flooded Chicxulub'};
+      assert(scales.children.some(el=>el.textContent?.includes(label[radio.value])));
+    }
     get('view').value='Flat map';
     get('view').onchange();
     assert.equal(names.get(get('flat').src),globe._globeMaterial.map.file);

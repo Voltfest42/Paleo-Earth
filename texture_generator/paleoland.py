@@ -5,12 +5,13 @@ import zipfile
 import cv2
 import numpy as np
 import paratethys
+import yucatan
 from netCDF4 import Dataset
 from PIL import Image
 
 from frames import frame_id
 from biomes import LandDetail
-from earth import blur, load_dem, resize, saturate, smooth, temperature
+from earth import blur, load_dem, resize, sample, saturate, smooth, temperature
 from materials import mix, noise_source, terrain_noise
 from reference_data import HEIGHT, HERE, SOURCES, TEMP, WORK, digest, marble
 
@@ -58,7 +59,10 @@ def provenance(age):
                  (HERE / "sources.sha256").read_text().splitlines())}
     checksums[RAIN.name] = RAIN_SHA256
     result = {}
-    for p in paths(age):
+    files = paths(age)
+    if age in yucatan.REGULAR:
+        files.extend(map(yucatan.source, yucatan.CONTROLS))
+    for p in files:
         h = digest(p)
         if p.is_relative_to(SOURCES) and h != checksums[p.relative_to(SOURCES).as_posix()]:
             raise ValueError(f"Unexpected version of {p}")
@@ -241,7 +245,7 @@ def detail_fields(dem, width, age):
 
 def prepare(age, width, settings, *, noise_maps=None):
     files = paths(age)
-    dem = load_dem(width, files[0])
+    dem = yucatan.regular_dem(age, width) if age in yucatan.REGULAR else load_dem(width, files[0])
     paratethys.restore(dem, age)
     temp = temperature(files[1])
     if len(temperature_ages(age)) == 2:
@@ -285,17 +289,23 @@ def ancient_land(inputs, settings, band, mask, above, t, rain, h, rugged, variab
     # Rainfall and temperature set the regional balance. Local relief and
     # sediment texture break up the edges of the coarse climate cells.
     warmth = t - .0025 * np.maximum(0, h - 650)
-    heat = smooth(6, 32, warmth)
     frost = 1 - smooth(-14, 3, warmth + 3.8 * variability + 2.4 * stone + 1.7 * sand)
     # Reduce sensitivity to narrow precipitation bands over very cold ground.
     persistence = np.maximum(1 - smooth(-33, -10, warmth), smooth(.12, 1.8, rain))
     snow = mask("snow", frost * (.26 + .51 * persistence), above)
+    # A short winter can spread snow without turning warm deserts into grassland.
+    if "background_temperature" in inputs:
+        t = sample(inputs["background_temperature"], h.shape[1], band.start, band.stop)
+        warmth = t - .0025 * np.maximum(0, h - 650)
+    heat = smooth(6, 32, warmth)
     moisture = rain / np.clip(.94 + .067 * warmth, .75, 4.1)
     moisture *= np.clip(1 + .18 * variability - .09 * sand - .075 * stone, .38, 1.65)
     arid = mask("aridity", (1 - smooth(.15, .81, moisture)) * (.56 + .44 * heat), above)
     grows = smooth(-10, 6, warmth) * (1 - smooth(34, 47, warmth) * .8)
     # Effective visible cover, not a reconstruction of plant taxa or LAI.
-    if age >= 445:
+    if "background_temperature" in inputs:
+        grows *= .52  # Illustrative loss of visible green cover during impact winter
+    elif age >= 445:
         grows *= 0
     elif age > 350:
         # Interpolate effective cover between the reviewed end members:

@@ -691,14 +691,14 @@
     "epoch": "Late Cretaceous",
     "subdivision": "Event",
     "type": "event",
-    "ma": 65,
+    "ma": 66,
     "snapRadius": 1,
     "climateData": {
-      "o2Percent": 27.41,
-      "co2Ppm": 1100,
-      "tempC": 21.46
+      "o2Percent": 27.68,
+      "co2Ppm": 1095,
+      "tempC": 8.09
     },
-    "systemPromptContext": "The user is viewing the Cretaceous-Paleogene (K-Pg) Mass Extinction (~66 Ma) \u2014 the most famous mass extinction, ending the reign of non-avian dinosaurs. A 10-12 km asteroid struck the Yucatan Peninsula with the force of a billion nuclear bombs, triggering global wildfires, a 'nuclear winter' that blocked sunlight for years, and acid rain. Around 75% of species went extinct, including all non-avian dinosaurs, pterosaurs, mosasaurs, plesiosaurs, and ammonites. Mammals, birds (avian dinosaurs), crocodilians, and turtles survived. The Chicxulub crater (180 km diameter) is the preserved impact site. Simultaneously, the Deccan Traps in India were erupting, which may have stressed ecosystems beforehand."
+    "systemPromptContext": "The user is viewing the Cretaceous-Paleogene (K-Pg) Mass Extinction (~66 Ma) \u2014 the most famous mass extinction, ending the reign of non-avian dinosaurs. A 10-12 km asteroid struck the Yucatan Peninsula with the force of a billion nuclear bombs, triggering global wildfires, a 'nuclear winter' that blocked sunlight for years, and acid rain. Around 75% of species went extinct, including all non-avian dinosaurs, pterosaurs, mosasaurs, plesiosaurs, and ammonites. Mammals, birds (avian dinosaurs), crocodilians, and turtles survived. The Chicxulub crater (180 km diameter) is the preserved impact site. The Deccan eruptions in India began before the impact and continued afterwards. On the 66 Ma map alone, the temperature gauge and cold surface illustrate a short impact winter. The estimate of 8.1 degrees Celsius is a scenario, not a long-term average. Rainfall, CO2 and oxygen show background values."
   },
   {
     "id": "petm",

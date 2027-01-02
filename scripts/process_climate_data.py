@@ -44,13 +44,9 @@ def process_temperatures():
     sum_weights = sum(lat_weights)
 
     temp_by_ma = {}
+    winter = None
     for f in files:
         ma = int(os.path.basename(f).split("_")[0])
-        # Exclude the anomalously cold 65 Ma grid from the background
-        # climate curve, including its interpolated 1 Myr steps.
-        # This matches texture_generator.paleoland.temperature_ages(65).
-        if ma == 65:
-            continue
         with open(f, "r", encoding="utf-8") as fp:
             grid = [[float(val) for val in line.strip().split(",")] for line in fp if line.strip()]
 
@@ -62,7 +58,12 @@ def process_temperatures():
             for r, row in enumerate(grid)
         )
         gmst = weighted_temp_sum / sum_weights
-        temp_by_ma[ma] = round(gmst, 2)
+        # Reserve the cold source for one impact-winter snapshot. Keep it
+        # out of both interpolation anchors and the 65 Ma background.
+        if ma == 65:
+            winter = round(gmst, 2)
+        else:
+            temp_by_ma[ma] = round(gmst, 2)
 
     if not {60, 70}.issubset(temp_by_ma):
         raise ValueError("Both 60 and 70 Ma are required for the background climate at 65 Ma")
@@ -82,6 +83,9 @@ def process_temperatures():
             interpolated = temp_by_ma[prev_ma] + frac * (temp_by_ma[next_ma] - temp_by_ma[prev_ma])
             full_temp[ma] = round(interpolated, 2)
 
+    if winter is None:
+        raise ValueError("Missing 065_temp.csv for the 66 Ma impact winter")
+    full_temp[66] = winter
     return full_temp, temp_by_ma
 
 

@@ -6,6 +6,7 @@ import json
 import cv2
 import numpy as np
 import paratethys
+import yucatan
 from PIL import Image
 
 from frames import BASE_AGES as AGES, FRAMES, frame_id, frame_key, parse_age
@@ -100,6 +101,8 @@ def elevation(age, *, include_ice=False):
     if FRAMES[age]["source"] == "lgm":
         import lgm
         z, ice = lgm.terrain(MASTER_WIDTH)
+    elif age in yucatan.REGULAR:
+        z = yucatan.regular_dem(age, MASTER_WIDTH)
     else:
         z = load_dem(MASTER_WIDTH, WORK / f"paleodems/{frame_id(age)}_paleodem_{age}.nc")
     if not np.isfinite(z).all():

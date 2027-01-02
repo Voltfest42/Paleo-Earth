@@ -53,6 +53,10 @@ class BiomeTests(unittest.TestCase):
         self.assertAlmostEqual(float(mean), timeline["65"]["tempC"], places=2)
         for age in range(61,70):
             expected = np.interp(age, [60,70], [timeline["60"]["tempC"], timeline["70"]["tempC"]])
+            if age == 66:
+                cold = paleoland.temperature(TEMP.parent / "065_temp.csv")
+                expected = np.average(cold.mean(1), weights=np.sin(np.linspace(0, np.pi, len(cold))))
             self.assertAlmostEqual(timeline[str(age)]["tempC"], expected, places=2)
         event = next(k for k in keys if k["id"] == "kpg_extinction")
-        self.assertEqual(event["climateData"]["tempC"], timeline["65"]["tempC"])
+        self.assertEqual(event["ma"], 66)
+        self.assertEqual(event["climateData"], timeline["66"])

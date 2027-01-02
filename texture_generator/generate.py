@@ -9,6 +9,7 @@ from PIL import Image
 
 import earth
 import paratethys
+import yucatan
 from materials import MASKS, noise_source, surface
 from reference_data import HERE, WORK, verify
 
@@ -63,6 +64,7 @@ def ocean_selection(arr):
 
 def expected_land(source, edits, age=None):
     source = paratethys.correct_reference(source, age)
+    source = yucatan.correct_reference(source, age)
     if "deep_ocean" not in edits:
         return source
     return np.where(edits["deep_ocean"] >= 128, 0, source).astype(np.uint8)
@@ -126,7 +128,7 @@ def prepare(width, settings):
     return inputs
 
 
-def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_masks=()):
+def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_masks=(), finish=None):
     inputs = provider(width, settings)
     age = inputs.get("age")
     shape = (width // 2, width)
@@ -151,6 +153,8 @@ def bake(directory, width, settings, edits, *, frame=1, provider=prepare, extra_
         diffuse[band] = encode(albedo)
         normals[band] = encode(n * .5 + .5)
         roughness[band] = encode(rough)
+    if finish:
+        finish(age, inputs["dem"], settings, dict(diffuse=diffuse, normal=normals, roughness=roughness))
     del inputs
     reference = WORK / f"blender_edits/sealevel/earth_sealevel_mask_8k_{frame}.png"
     if frame is not None and width == MASTER_WIDTH and reference.is_file():

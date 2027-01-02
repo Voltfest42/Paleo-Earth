@@ -1,6 +1,6 @@
 # Irregular ages with GPlates
 
-Baking creates local candidates. The [application schedule](../data/frames.json) includes nine GPlates ages between 5.16 and 6 Ma and the [Siberian Traps](#siberian-traps-study) at 251 and 252 Ma. The regular and LGM generators leave them alone. Other GPlates candidates stay offline.
+Baking creates local candidates. The [application schedule](../data/frames.json) includes nine GPlates ages between 5.16 and 6 Ma, the [northern Yucatán shelf](#northern-yucatán-shelf) at 66 and 67 Ma and the [Siberian Traps](#siberian-traps-study) at 251 and 252 Ma. The regular and LGM generators leave them alone. Other GPlates candidates stay offline.
 
 For the short comparison, enter `5.5 Ma`, centre the Mediterranean, switch to Deep time and focus the slider. Press Left to see 6 Ma and Right twice to return through 5.5 to 5 Ma. The existing Late Neogene text covers the interval. Gauge interpolation ends at 5 Ma and the existing 6 Ma reading is unchanged.
 
@@ -24,6 +24,38 @@ The sequence illustrates one interpretation of [the timing of drawdown](https://
 The Last 6 Ma selector keeps the chosen age and borrows the nearest reconstruction, with ties going older. Bound the lowered sea to ages older than 5.333 through 5.60 Ma. The `exactOnly` flag applies on Deep time. The seven `detailOnly` frames add no Deep time keyboard stops. No extra playback pauses or article markers are needed.
 
 All nine maps use plate rotations and interpolate the 5 and 10 Ma climate fields. Where the younger grid labels water as exactly 0 m and the older grid has land, linear interpolation alone loses whole shelves at once. The [builder](build_reconstruction.py) compares distances to the two transported coastlines to retain those flat shelves until the estimated coast reaches them. The Mediterranean keeps the reviewed regional bed treatment.
+
+## Northern Yucatán shelf
+
+[Compare the maps](output/reconstructions/yucatan.html) with the camera over northern Yucatán. Enable **Include reference frames** for 50, 55, 60, 65, 70 and 75 Ma. The application adds two exact dates, 67 Ma (source 130) and 66 Ma (source 118). Without 67 Ma the nearest map would already show the younger basin. The shelf provides the pre-impact seafloor. At 66 Ma the [impact treatment](#chicxulub-and-the-deccan-traps) reshapes the submerged bed after the correction. The [56 Ma study](output/reconstructions/56Ma/review.html) stays offline.
+
+The original 70, 65, 60 and 55 Ma PaleoDEMs show a high ring near the projected site, even on the older side of the impact. The [regional correction](yucatan.py) follows the [Impact Earth centre](https://impact.uwo.ca/impact-craters/map/?crater_id=26) on PALEOMAP plate 205. It uses the unaffected 75 and 50 Ma coasts to constrain the southern shore, removes the displaced ridge and deepens the platform toward the Gulf. The stored positions come from GPlates 2.5.0 with anchor 0. [Tests](test_yucatan.py) compare them with the native plate rotations. Recheck these positions if the model changes.
+
+[Seismic observations](https://doi.org/10.1016/j.margeo.2021.106594) support a pre-existing trough. We use about 170 m of water at the target, within the range in [Range et al. (2022)](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1029/2021AV000627). At 65 and 60 Ma the flooded basin has about 670 m of water at [IODP M0077A](https://publications.iodp.org/proceedings/364/201/364_201.html), consistent with [Paleocene estimates](https://cp.copernicus.org/articles/16/1889/2020/). The exact shore, slopes and later shallowing are illustrative.
+
+Rebuild the four regular maps and their picking layers first. The correction runs on the 0.1° terrain before resizing. For intermediate ages the unmodified anchors are transported and blended first, keeping the younger basin out of earlier dates. The original source grids and projected modern borders stay intact. Generate the Deccan masks before baking the rock surfaces. The optional 56 Ma study uses source 117.
+
+```powershell
+py -3.14 texture_generator/regional_footprints.py --event deccan-traps
+py -3.14 texture_generator/regional_footprints.py --event chicxulub
+py -3.14 texture_generator/timeline.py --ages 55 60 65 70 --jobs 4
+py -3.14 texture_generator/install_yucatan.py
+py -3.14 texture_generator/build_reconstruction.py --age 56 --index 117
+foreach ($age in 66, 67) { py -3.14 texture_generator/build_reconstruction.py --age $age }
+py -3.14 texture_generator/review_topography.py --series 66 67 --references 50 55 60 75 --out texture_generator/output/reconstructions/yucatan.html
+node --no-warnings --experimental-vm-modules scripts/check_reconstruction.mjs texture_generator/output/reconstructions/yucatan.html
+foreach ($age in 66, 67) { py -3.14 texture_generator/build_reconstruction.py --age $age --install }
+```
+
+## Chicxulub and the Deccan Traps
+
+[The K–Pg treatment](kpg.py) adds regional materials to the 8K masters before exporting all quality tiers. To repeat just the event pass after a shelf build, regenerate the masks above, run `timeline.py --ages 65` and `check_timeline.py --ages 65 --install`, then repeat the 66 and 67 Ma builds, comparison and installation above. Use `--background-only` with the reconstruction builder for a separate, unscheduled shelf without the event treatments.
+
+**Deccan.** The eight western India polygons from the [Johansson v2 EarthByte compilation](#siberian-traps-study) are rotated with PALEOMAP plate 501, clipped to illustrative stages and simplified for the [outlines](../textures/events/deccan-traps/). Existing outcrops constrain location better than the progression of the lava fronts. The material uses the same masks, limited to dry land. Relief and plate-fixed noise break up successive lobes. [Early activity on the Malwa Plateau](https://doi.org/10.1029/2023GC011137) near 66.8 Ma rounds to a small northern patch at 67 Ma. [The main eruptions](https://gchron.copernicus.org/articles/3/181/2021/) span the boundary. The 66 Ma surface shows more extensive dark rock. At 65 Ma a larger area contains weathered remnants. Area does not measure erupted volume.
+
+**Chicxulub.** The [locator and hit area](../textures/events/chicxulub/) extend 190 km from the plate 205 centre at 66 and 65 Ma, twice the approximate crater radius. This leaves the rim visible inside the circle. The [drill record](https://doi.org/10.1073/pnas.1909479116) supports rapid flooding. A depressed floor, broken submerged rim, peak ring and open northern channel modify the 66 Ma bed without moving the coastline. Suspended carbonate sediment and a coastal deposit illustrate disturbed conditions. Their extent, colour and timing relative to the cooling are approximate. At 65 Ma we show clear water over a basin accumulating sediment. [Exposed remnants of the rim](https://cp.copernicus.org/articles/16/1889/2020/) are possible, but their extent and location are uncertain.
+
+**Impact winter.** Reserve Scotese’s [cold grid](https://doi.org/10.5281/zenodo.8238875) labelled `065_temp.csv` for exactly 66 Ma. Transport it from the younger anchor, preserving its area-weighted global mean of 8.09 °C. The temperature map, snow and sea ice use this field. Green cover is reduced over the background biomes. The brief episode adds no permanent ice sheets. [Impact-winter modelling](https://www.nature.com/articles/s41561-023-01290-4) supports severe cooling but does not fix a unique global temperature or spatial pattern. The gauge generator inserts the cold value **after** interpolation, keeping it out of the 65 and 67 Ma backgrounds. Rainfall and both gas gauges retain their longer-term estimates.
 
 ## Caspian water
 

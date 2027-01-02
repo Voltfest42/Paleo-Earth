@@ -23,6 +23,8 @@
   {"index": 12, "ma": 55, "source": "paleodem"},
   {"index": 13, "ma": 60, "source": "paleodem"},
   {"index": 14, "ma": 65, "source": "paleodem"},
+  {"index": 118, "ma": 66, "source": "gplates", "exactOnly": true, "scenario": "impact-winter"},
+  {"index": 130, "ma": 67, "source": "gplates", "exactOnly": true},
   {"index": 15, "ma": 70, "source": "paleodem"},
   {"index": 16, "ma": 75, "source": "paleodem"},
   {"index": 17, "ma": 80, "source": "paleodem"},

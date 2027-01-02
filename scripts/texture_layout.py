@@ -89,6 +89,11 @@ def texture_layout(frames=None):
     files = {}
     if frames is None:
         # Cropped distance fields shared across all three quality tiers.
+        for age in (67, 66, 65):
+            frame = frame_key(age)
+            files[f"{EVENTS}/deccan-traps/basalt_{frame}.png"] = ("PNG", "L", 896)
+            if age != 67:
+                files[f"{EVENTS}/chicxulub/crater_{frame}.png"] = ("PNG", "L", 448)
         for age in (252, 251, 250):
             frame = frame_key(age)
             files[f"{EVENTS}/siberian-traps/basalt_{frame}.png"] = ("PNG", "L", 832)

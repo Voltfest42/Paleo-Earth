@@ -142,6 +142,10 @@ function initBaseMaps(globe) {
           const note = document.createElement('p');
           note.textContent = 'Exposed seabed lies below global sea level. Water depths start at the local water surface.';
           scales.append(note);
+        } else if (source === 'impact-winter') {
+          const note = document.createElement('p');
+          note.textContent = 'The depression off northern Yucatán represents the newly flooded Chicxulub crater.';
+          scales.append(note);
         } else if (source !== 'main') {
           const note = document.createElement('p');
           note.textContent = 'Heights include grounded ice. Depths use the sea level at this date.';
@@ -159,6 +163,10 @@ function initBaseMaps(globe) {
         note.textContent = palette.note;
         if (source === 'messinian') {
           note.textContent += '. The coastline shows a possible Messinian lowstand. Climate estimates exclude its local effects.';
+        } else if (source === 'impact-winter') {
+          note.textContent += mode === 'temperature'
+            ? '. This map illustrates a brief impact winter. The intensity and pattern of cooling are uncertain.'
+            : '. This map shows background rainfall. It excludes the short-term effects of the impact.';
         } else if (source === 'pliocene') {
           note.textContent += '. Land uses modelled Pliocene climate blended with the 5 Ma map. Oceans use 5 Ma estimates.';
         } else if (source !== 'main') {
@@ -191,9 +199,9 @@ function initBaseMaps(globe) {
   globe.onMapChange = (mode, displayed, failed) => {
     syncSelection(mode, displayed);
     // Keep the key for the visible texture while the next one is loading.
-    const source = globe.displayedFrame?.scenario === 'messinian' ? 'messinian' :
-      globe.displayedFrame?.terrainMa != null ? 'pliocene' :
-      !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent';
+    const source = globe.displayedFrame?.scenario ??
+      (globe.displayedFrame?.terrainMa != null ? 'pliocene' :
+      !globe.recentFrame ? 'main' : globe.estimatedFrame ? 'analogue' : 'recent');
     if (current !== displayed || source !== context) drawKey(displayed, source);
     if (failed) {
       notice.textContent = 'Map unavailable. Try again.';

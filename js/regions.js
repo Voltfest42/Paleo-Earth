@@ -131,18 +131,6 @@ export function bindTaps(canvas, pick, select, clearHover) {
   canvas.addEventListener('lostpointercapture', cancel);
 }
 
-// A date can have several independently selectable sites. Sort by age,
-// retaining catalogue order for sites at the same age.
-export function groupSites(sites) {
-  const groups = new Map();
-  for (const site of sites) {
-    const ma = site.event.ma;
-    if (!groups.has(ma)) groups.set(ma, []);
-    groups.get(ma).push(site);
-  }
-  return [...groups].sort(([a],[b]) => b - a);
-}
-
 export function initRegions({globe, slider, keyframes, loadJSON, loadMask = readMask, clearContinent, openChapter}) {
   const byId = id => document.getElementById(id);
   const toggle = byId('showRegions'), status = byId('regionStatus');
@@ -154,10 +142,11 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
   const settings = byId('layerSettings'), browse = byId('browseRegions');
   const browser = byId('regionBrowser'), back = byId('regionBack');
   const here = byId('regionHere'), all = byId('regionAll'), chapter = byId('regionChapter');
+  const switchSite = byId('regionSwitch');
   const legend = byId('mapLegend');
   let restoreLegend = false;
   const markers = new Map();
-  let sites, loading, pinned, hovered, focused;
+  let sites, loading, pinned, hovered, focused, companion;
   toggle.checked = false;
   legend.addEventListener('toggle', () => {
     if (legend.open) restoreLegend = false;
@@ -193,7 +182,7 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
     globe.focusRegion(view.target, compact);
   }
 
-  function entry(site, current, date) {
+  function entry(site, current) {
     const button = document.createElement('button');
     button.type = 'button';
     const title = document.createElement('span');
@@ -204,9 +193,9 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
     place.textContent = article?.label ?? site.event.place;
     title.append(place);
     button.append(title);
-    if (date) {
+    if (!current) {
       const age = document.createElement('strong');
-      age.textContent = date;
+      age.textContent = ageLabel(site.event.ma);
       button.append(age);
     }
     button.addEventListener('click', () => jump(site, current));
@@ -224,24 +213,17 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
   }
   browse.addEventListener('click', () => {
     listCurrent();
-    all.replaceChildren();
-    for (const [ma, group] of groupSites(sites)) {
-      const section = document.createElement('div');
-      section.className = 'region-date';
-      if (group.length > 1) {
-        const heading = document.createElement('h4');
-        heading.textContent = ageLabel(ma);
-        section.append(heading);
-      }
-      const date = group.length === 1 ? ageLabel(ma) : null;
-      for (const site of group) section.append(entry(site, false, date));
-      all.append(section);
-    }
+    // Keep catalogue order for coeval sites, with a date on every row.
+    const ordered = [...sites].sort((a, b) => b.event.ma - a.event.ma);
+    all.replaceChildren(...ordered.map(site => entry(site, false)));
     showBrowser(true);
     back.focus({preventScroll:true});
   });
   chapter.addEventListener('click', () => {
     if (pinned?.event.chapter && pinned.event.chapter === slider.activeKeyframe?.id) openChapter();
+  });
+  switchSite.addEventListener('click', () => {
+    if (pinned && companion) jump(companion, true);
   });
 
   // Let the key scroll in the space above the card, including after reflow.
@@ -401,7 +383,8 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-controls', card.id);
-    button.addEventListener('click', () => select(site));
+    // The other site can be on the far side of the globe.
+    button.addEventListener('click', () => markers.size > 1 ? jump(site, true) : select(site));
     button.addEventListener('focus', () => { focused = site; updateHighlight(); });
     button.addEventListener('blur', () => { focused = null; updateHighlight(); });
     buttons.append(button);
@@ -453,6 +436,10 @@ export function initRegions({globe, slider, keyframes, loadJSON, loadMask = read
       chapter.hidden = !pinned.event.chapter || pinned.event.chapter !== article?.id;
       if (!chapter.hidden) chapter.textContent = 'Read about the ' + article.label + ' →';
       const frame = globe.requestedFrame;
+      companion = sites.find(site => site !== pinned && site.event.ma === pinned.event.ma &&
+        maskFor(site, ma, frame, globe.mapMode));
+      switchSite.hidden = !companion;
+      if (companion) switchSite.textContent = 'View ' + companion.event.title + ' →';
       const onSite = maskFor(pinned, ma, frame, globe.mapMode);
       const note = onSite && pinned.view.observations?.[onSite.observation ?? textureKey(frame.index)];
       const stop = pinned.view.comparisons.find(s => s.ma === (onSite ? frame.ma : ma));

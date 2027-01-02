@@ -11,12 +11,14 @@ import climate_maps
 import earth
 from frames import FRAMES, frame_key, parse_age
 import generate
+import kpg
 import messinian
 import paleoland
 from plate_model import BORDERS, OUTPUT, Model, political_lines
 from reconstruct import NATIVE, Reconstruction, area_fraction, bracket, terrain, warp
 from reference_data import HERE, digest
 import topography
+import yucatan
 from texture_layout import continent_files, frame_files, install, texture_layout
 
 ROOT = HERE.parent
@@ -177,7 +179,7 @@ def scheduled_sources(age):
     directory = OUTPUT / name(age)
     record = json.loads((directory / "bake.json").read_text())
     scenario = messinian.STAGES.get(age)
-    expected = "messinian" if scenario else None
+    expected = "messinian" if scenario else "impact-winter" if age == 66 else None
     if (record["source"] != row["source"] or record["ma"] != age or record["index"] != row["index"]
             or tuple(record["anchors"]) != bracket(age) or record["sea_level_offset_m"] != 0
             or row.get("scenario") != expected or record.get("event") != scenario):
@@ -190,6 +192,10 @@ def scheduled_sources(age):
                          round(227*NATIVE/360):round(234*NATIVE/360)]
             if (region <= 0).mean() < .4:
                 raise ValueError(f"Missing Caspian basin at {age} Ma. Rebuild the candidate.")
+    if age in yucatan.RECONSTRUCTED and record.get("yucatan_shelf") != 1:
+        raise ValueError(f"Rebuild {age} Ma with the Yucatán shelf correction")
+    if age in (66, 67) and not kpg.sources(age).items() <= record["input_sha256"].items():
+        raise ValueError(f"Rebuild {age} Ma with the current K–Pg inputs")
     hashes = verify(directory, row["index"])
     if hashes != record["output_sha256"]:
         raise ValueError(f"Candidate textures changed after baking at {age} Ma")
@@ -236,6 +242,7 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     if int(age) == age:
         age = int(age)
     lowstand = None if background_only else messinian.STAGES.get(age)
+    events = not background_only and age in (66, 67)
     if lowstand and sea_level != 0:
         raise ValueError("The Messinian lowstand uses a fixed ocean datum. Use --background-only for other offsets.")
     directory = (OUTPUT / "background" if background_only else OUTPUT) / name(age)
@@ -252,7 +259,13 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     a, b = map(terrain, r.ages)
     r = r.fit(a, b)
     left, right = warp(a, r.offsets[0]), warp(b, r.offsets[1])
-    z = r.mix(left, right) - np.float32(sea_level)
+    z = r.mix(left, right)
+    # Keep the source terrain unmodified during fitting. Otherwise the younger
+    # flooded basin would also be transported into the pre-impact platform.
+    yucatan.restore(z, age)
+    if events and age == 66:
+        kpg.flooded_crater(z)
+    z -= np.float32(sea_level)
     if 5 < age <= 6 and not sea_level:
         preserve_shelves(z, left, right, r.fraction)
     extra = {}
@@ -260,6 +273,9 @@ def build(age, sea_level=0., *, index=None, background_only=False):
         messinian.close_gateway(z)
         extra["water_level"] = messinian.water_level(z, lowstand)
     fields = r.fields()
+    if events and age == 66:
+        background = fields["temperature"]
+        fields["temperature"] = kpg.winter(r)
     margin = glaciation(r)
     parts = model.reconstruct(age, BORDERS)
     directory.mkdir(parents=True, exist_ok=True)
@@ -288,15 +304,20 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     def inputs(width, options):
         prepared = paleoland.prepare_fields(age, width, options, dem, fields["temperature"],
                                             fields["rainfall"], margin, nodes=False)
+        if events and age == 66:
+            prepared["background_temperature"] = background
         return messinian.prepare_surface(prepared, level) if lowstand else prepared
 
-    generate.bake(directory, WIDTH, settings, edits, frame=index, provider=inputs)
+    generate.bake(directory, WIDTH, settings, edits, frame=index, provider=inputs,
+                  finish=kpg.decorate if events else None)
     verify_masters(directory, land)
     generate.export(directory, settings, index, texture_root=surface)
     save_maps(age, directory, index, settings, dem, land, fields, level)
     save_layers(r, directory, index, land, parts)
     hashes = verify(directory, index)
     sources = {}
+    if events:
+        sources.update(kpg.sources(age))
     for anchor in r.ages:
         sources.update(paleoland.provenance(anchor))
         if anchor == 0:
@@ -312,6 +333,8 @@ def build(age, sea_level=0., *, index=None, background_only=False):
     metadata = dict(ma=age, index=index, source="gplates", anchors=r.ages, fraction=r.fraction,
                     sea_level_offset_m=sea_level, settings=settings, coverage=stats,
                     **model.provenance(), input_sha256=sources, output_sha256=hashes)
+    if age in yucatan.RECONSTRUCTED:
+        metadata["yucatan_shelf"] = 1
     if lowstand:
         metadata["event"] = lowstand
     record.write_text(json.dumps(metadata, indent=2)+"\n")

@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 import generate
+import kpg
 import paleoland
 import review
 from reference_data import HERE, WORK
@@ -82,6 +83,8 @@ def check(age, output=OUTPUT):
         totals[name + "_mean"] = round(float(mask.mean()) / 255, 6)
     if age == 65 and record.get("temperature_ma") != [60, 70]:
         raise ValueError(f"65 Ma requires a background climate rebake at {directory}")
+    if age == 65 and not kpg.sources(age).items() <= record["input_sha256"].items():
+        raise ValueError("Rebuild the 65 Ma surface with the current Deccan outline")
     temps = record["climate"] if glacial else " / ".join(map(str, paleoland.temperature_ages(age)))
     atlas = record["terrain"] if glacial else " / ".join(map(str, paleoland.ICE_SOURCES.get(age, ())))
     return dict(frame=frame, age_ma=age, temperature_ma=temps, ice_atlas_ma=atlas, **totals)

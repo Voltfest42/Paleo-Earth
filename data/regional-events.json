@@ -35,6 +35,74 @@
     ]
   },
   {
+    "id": "chicxulub",
+    "title": "Chicxulub impact",
+    "place": "Northern Yucatán",
+    "ma": 66,
+    "scale": "Deep time",
+    "chapter": "kpg_extinction",
+    "summary": "An asteroid struck a shallow sea here. Water rushed back into a crater roughly 190 km across. Dust and other particles blocked sunlight, cooling the planet and disrupting food webs on land and in the sea.",
+    "uncertainty": "The circle is twice the width of the crater to help you spot it. The sediment colours and cooling pattern are illustrative. The 66 Ma map captures an impact winter lasting years.",
+    "views": [
+      {
+        "visibleMa": [65, 66],
+        "maps": ["surface", "topography", "temperature", "rainfall"],
+        "gridWidth": 8192,
+        "origin": [2256, 1360],
+        "masks": [
+          {"file": "crater_066ma.png", "frames": ["066ma"]},
+          {"file": "crater_065ma.png", "frames": ["065ma"]}
+        ],
+        "target": {"lat": 25.39, "lon": -71.01, "distance": 1.45},
+        "comparisons": [
+          {"ma": 67, "label": "Before", "note": "The future impact site lies beneath shallow water on a broad limestone shelf."},
+          {"ma": 66, "label": "Impact winter", "note": "Look for pale sediment in the water around the flooded crater. Zoom out to see the spread of snow and sea ice, or choose Temperature to explore the cooling.", "mapNote": "Topography shows the flooded crater. Temperature shows a brief cold spell. Rainfall shows the longer-term climate."},
+          {"ma": 65, "label": "Aftermath", "note": "The impact winter is long over. Sediment is filling the flooded basin. Small islands may have survived along the rim, but their locations are uncertain.", "mapNote": "Look for a depression on the Topography map. Sediment is gradually filling the crater."}
+        ]
+      }
+    ],
+    "sources": [
+      {"label": "Crater size", "url": "https://impact.uwo.ca/impact-craters/map/?crater_id=26"},
+      {"label": "First day", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6765282/"},
+      {"label": "Crater rim", "url": "https://cp.copernicus.org/articles/16/1889/2020/"},
+      {"label": "Impact winter", "url": "https://www.nature.com/articles/s41561-023-01290-4"}
+    ]
+  },
+  {
+    "id": "deccan-traps",
+    "title": "Deccan Traps",
+    "place": "Indian plate",
+    "ma": 66,
+    "scale": "Deep time",
+    "chapter": "kpg_extinction",
+    "summary": "As India moved north, successive floods of lava built up thick layers of basalt. Eruptions began before the asteroid struck and continued afterwards. Volcanic gases also affected the climate.",
+    "uncertainty": "The outlines use surviving volcanic rocks. They illustrate how the province grew. The exact sequence of flows and how much lava erupted before the impact are uncertain.",
+    "views": [
+      {
+        "visibleMa": [65, 67],
+        "maps": ["surface", "topography", "temperature", "rainfall"],
+        "gridWidth": 8192,
+        "origin": [5040, 2320],
+        "masks": [
+          {"file": "basalt_067ma.png", "frames": ["067ma"]},
+          {"file": "basalt_066ma.png", "frames": ["066ma"]},
+          {"file": "basalt_065ma.png", "frames": ["065ma"]}
+        ],
+        "target": {"lat": -21.9, "lon": 60.3, "distance": 1.58},
+        "comparisons": [
+          {"ma": 67, "label": "First flows", "note": "The small dark patch represents early eruptions on the Malwa Plateau around 66.8 Ma, rounded to the nearest timeline step.", "mapNote": "The outline marks early activity on the Malwa Plateau around 66.8 Ma."},
+          {"ma": 66, "label": "Expansion", "note": "Dark sheets of cooled lava cover a much larger area. The sudden global cooling in this view represents the Chicxulub impact winter.", "mapNote": "The outline shows the expanding lava fields. The cold Temperature map represents the impact winter."},
+          {"ma": 65, "label": "Aftermath", "note": "Later flows extended the province. The rock is starting to weather and patches of ground cover are returning.", "mapNote": "The outline shows the surviving volcanic province. Switch to Surface to see the weathered basalt."}
+        ]
+      }
+    ],
+    "sources": [
+      {"label": "Early eruptions", "url": "https://doi.org/10.1029/2023GC011137"},
+      {"label": "Timing", "url": "https://gchron.copernicus.org/articles/3/181/2021/"},
+      {"label": "Mapped rocks", "url": "https://doi.org/10.1029/2017GL076691"}
+    ]
+  },
+  {
     "id": "messinian",
     "title": "Messinian salinity crisis",
     "place": "Mediterranean",

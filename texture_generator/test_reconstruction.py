@@ -14,10 +14,12 @@ from validate_reconstruction import scores
 
 class RegistrationTests(TestCase):
     def test_scheduled_rebuilds(self):
-        for age, index in [(5.5, 115), (6, 116), (251, 129), (252, 120)]:
+        for age, index, anchors in [(5.5, 115, (5, 10)), (6, 116, (5, 10)),
+                                    (66, 118, (65, 70)), (67, 130, (65, 70)),
+                                    (251, 129, (250, 255)), (252, 120, (250, 255))]:
             self.assertEqual(candidate_index(age), index)
             self.assertEqual(candidate_index(age, index), index)
-            self.assertEqual(bracket(age), (5, 10) if age < 10 else (250, 255))
+            self.assertEqual(bracket(age), anchors)
         for age, index in [(0.021, 110), (5, 2), (5.5, 116), (6, 117), (7, 115)]:
             with self.assertRaises(ValueError):
                 candidate_index(age, index)

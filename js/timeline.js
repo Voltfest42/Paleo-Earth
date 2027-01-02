@@ -176,6 +176,12 @@ export function bindTimelineData({slider, globe, gauges, chat, keyframes, climat
     } else if (globe.displayedFrame?.source === 'gplates' && globe.displayedMa <= 6) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Geography and climate estimated from 5 and 10 Ma maps. The Caspian outline is approximate.');
+    } else if (globe.displayedFrame?.scenario === 'impact-winter') {
+      details.push('Impact winter · 66 Ma');
+      notes.push('Temperature, snow and sea ice illustrate a few years of cooling after the impact. Rainfall, CO₂ and oxygen show the longer-term climate.');
+    } else if (globe.displayedFrame?.source === 'gplates' && globe.displayedMa === 67) {
+      details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
+      notes.push('Geography and climate estimated from the 65 and 70 Ma maps. The northern Yucatán shelf is approximate.');
     } else if (globe.displayedFrame?.source === 'gplates' && [251, 252].includes(globe.displayedMa)) {
       details.push('Estimated globe · ' + ageLabel(globe.displayedMa));
       notes.push('Geography and climate estimated from the 250 and 255 Ma maps. The volcanic landscape is illustrative.');

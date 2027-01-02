@@ -9,6 +9,7 @@ import time
 import cv2
 
 import generate
+import kpg
 from frames import BASE_AGES as AGES, FRAMES, frame_id, parse_age
 import paleoland
 from reference_data import HERE, WORK, verify
@@ -56,7 +57,10 @@ def bake(age, export_only=False, output=OUTPUT):
                 verify()
                 record["reference"] = "sources.sha256"
                 provider = generate.prepare
-            generate.bake(directory, width, settings, edits, frame=frame, provider=provider)
+            if age == 65:
+                record["input_sha256"].update(kpg.sources(age))
+            generate.bake(directory, width, settings, edits, frame=frame, provider=provider,
+                          finish=kpg.decorate if age == 65 else None)
         generate.export(directory, settings, frame, texture_root=output / "textures")
         temp = metadata.with_suffix(".tmp")
         temp.write_text(json.dumps(record, indent=2) + "\n")

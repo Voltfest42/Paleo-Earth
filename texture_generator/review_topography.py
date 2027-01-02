@@ -41,9 +41,10 @@ def candidate_schedule(folders, references=()):
         if "event" in meta:
             events[age] = meta["event"]
         ages.add(age)
-        # A same-age background comparison must not inherit the lowstand key.
+        # A same-age background comparison must not inherit the event key.
+        winter = age == 66 and any(path.endswith("/065_temp.csv") for path in meta.get("input_sha256", {}))
         rows[age] = {**FRAMES.get(age, {}), "ma": age, "index": idx, "exactOnly": True,
-                     "scenario": FRAMES.get(age, {}).get("scenario") if age in events else None}
+                     "scenario": FRAMES.get(age, {}).get("scenario") if age in events or winter else None}
     return sorted(ages), [rows[a] for a in sorted(rows)], roots, events
 
 
